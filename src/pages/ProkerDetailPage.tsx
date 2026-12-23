@@ -8,12 +8,14 @@ import { getEffectiveProkerStatus } from '../utils/prokerStatus';
 
 export const ProkerDetailPage: React.FC = () => {
   const { divSlug, prokerIdx } = useParams<{ divSlug: string; prokerIdx: string }>();
-  const { divisions } = useData();
+  const { divisions, isLoading, loadError } = useData();
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
   const division = divisions.find((d) => d.slug === divSlug);
   const proker = division?.programs[Number(prokerIdx)];
 
+  if (isLoading) return <div role="status" className="p-8 text-center">Memuat program kerja…</div>;
+  if (loadError) return <div role="alert" className="p-8 text-center">Program kerja gagal dimuat.</div>;
   if (!division || !proker) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
