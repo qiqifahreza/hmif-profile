@@ -8,14 +8,21 @@ test('API lokal membedakan pengunjung dan admin tanpa koneksi Supabase', async (
   process.env.SUPABASE_URL = 'https://example.invalid';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
   process.env.ADMIN_SECRET_TOKEN = 'test-only';
-  const password = await hashPassword('test-password');
+  let account = { username: 'admin', password: await hashPassword('test-password') };
+  const writes: string[] = [];
   const send = globalThis.fetch;
   let fail = false;
-  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, options?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     assert.equal(url.hostname, 'example.invalid');
     const table = url.pathname.split('/').pop();
-    if (table === 'admin_creds') return Response.json({ username: 'admin', password });
+    const method = options?.method ?? 'GET';
+    if (method !== 'GET') {
+      writes.push(method + ' ' + table);
+      if (table === 'admin_creds') account = JSON.parse(String(options?.body));
+      return Response.json({ id: 1 });
+    }
+    if (table === 'admin_creds') return Response.json(account);
     if (table === 'site_settings') return Response.json({ id: 1 });
     if (table === 'blogs' || table === 'announcements') {
       if (fail) return Response.json({ message: 'internal details' }, { status: 400 });
@@ -54,6 +61,31 @@ test('API lokal membedakan pengunjung dan admin tanpa koneksi Supabase', async (
   const privateData = await admin.json() as Content;
   assert.equal(privateData.blogs.length, 1);
   assert.equal(privateData.announcements.length, 1);
+  const mutate = (type: string, payload: object) => send(base + 'data', {
+    method: 'POST', headers, body: JSON.stringify({ type, payload }),
+  });
+  assert.equal((await mutate('update-settings', { org_name: 'Test' })).status, 200);
+  assert.equal((await mutate('update-division', {
+    slug: 'test', data: { name: 'Test', leader: { name: 'A' }, members: [], programs: [] },
+  })).status, 200);
+  assert.deepEqual(writes, ['PATCH site_settings', 'PATCH divisions']);
+  assert.equal((await mutate('upload-image', { image: 'invalid' })).status, 400);
+  for (const kind of ['announcement', 'competition', 'blog']) {
+    assert.equal((await mutate('save-' + kind, { title: 'Test' })).status, 200);
+    assert.equal((await mutate('save-' + kind, { id: '1', title: 'Edit' })).status, 200);
+    assert.equal((await mutate('delete-' + kind, {})).status, 400);
+    assert.equal((await mutate('delete-' + kind, { id: '1' })).status, 200);
+    assert.deepEqual(writes.slice(-3), ['POST', 'PATCH', 'DELETE'].map(method => method + ' ' + kind + 's'));
+  }
+  const changed = await send(base + 'auth', {
+    method: 'POST', headers, body: JSON.stringify({
+      action: 'change-credentials', newUsername: 'editor', newPassword: 'example-new-password',
+    }),
+  });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(await (await auth('session')).json(), { username: null });
+  headers.Cookie = changed.headers.get('set-cookie')!.split(';')[0];
+  assert.deepEqual(await (await auth('session')).json(), { username: 'editor' });
   assert.match((await auth('logout')).headers.get('set-cookie')!, /Max-Age=0/);
   fail = true;
   const failure = await send(base + 'data');
