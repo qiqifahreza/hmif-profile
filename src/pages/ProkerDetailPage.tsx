@@ -4,6 +4,7 @@ import { ArrowLeft, Calendar, Camera, Clock, CheckCircle2, AlertCircle, ImageIco
 import { useData } from '../context/DataContext';
 import { SpotlightCard } from '../components/SpotlightCard';
 import type { ProkerStatus } from '../types';
+import { getEffectiveProkerStatus } from '../utils/prokerStatus';
 
 export const ProkerDetailPage: React.FC = () => {
   const { divSlug, prokerIdx } = useParams<{ divSlug: string; prokerIdx: string }>();
@@ -24,6 +25,11 @@ export const ProkerDetailPage: React.FC = () => {
     );
   }
 
+  // Hitung status efektif otomatis berdasarkan tanggal
+  const effectiveStatus = getEffectiveProkerStatus(proker);
+  const isFinished = effectiveStatus === 'Selesai';
+  const hasPhotos = Boolean(proker.documentation?.photoUrls && proker.documentation.photoUrls.length > 0);
+
   const getStatusBadge = (status?: ProkerStatus) => {
     switch (status) {
       case 'Selesai':
@@ -36,9 +42,6 @@ export const ProkerDetailPage: React.FC = () => {
         return <span className="bg-slate-200 dark:bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-500/30 px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5"><AlertCircle size={14}/> Direncanakan</span>;
     }
   };
-
-  const isFinished = proker.status === 'Selesai';
-  const hasPhotos = Boolean(proker.documentation?.photoUrls && proker.documentation.photoUrls.length > 0);
 
   return (
     <div className="w-full px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20 py-10 sm:py-12 space-y-8">
@@ -64,7 +67,8 @@ export const ProkerDetailPage: React.FC = () => {
               >
                 {division.name}
               </Link>
-              {getStatusBadge(proker.status)}
+              {/* Menggunakan effectiveStatus */}
+              {getStatusBadge(effectiveStatus)}
             </div>
 
             <h1 className="text-3xl sm:text-4xl xl:text-5xl font-black mb-5 leading-tight text-slate-950 dark:text-white tracking-tight">

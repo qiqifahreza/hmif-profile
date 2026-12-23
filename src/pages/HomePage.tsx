@@ -1,10 +1,13 @@
+import { HeroPhoto } from '../components/HeroPhoto';
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Bell, Calendar, Sparkles, BookOpen, Layers, CheckCircle2, Clock, Users } from 'lucide-react';
+import { ArrowRight, Bell, Calendar, Sparkles, BookOpen, Layers, CheckCircle2, Users } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { HeroTerminal } from '../components/HeroTerminal';
 import CircularGallery from '../components/CircularGallery';
+import { getEffectiveProkerStatus } from '../utils/prokerStatus';
+import { EventCalendarSection } from '../components/EventCalendarSection';
 
 export const HomePage: React.FC = () => {
   // Ambil isDarkMode agar warna teks caption di CircularGallery otomatis menyesuaikan Dark/Light Mode
@@ -17,7 +20,8 @@ export const HomePage: React.FC = () => {
     const totalDivisions = divisions.length;
     const allProkers = divisions.flatMap((d) => d.programs);
     const totalProkers = allProkers.length;
-    const finishedProkers = allProkers.filter((p) => p.status === 'Selesai').length;
+    // Hitung proker terlaksana berdasarkan status efektif
+    const finishedProkers = allProkers.filter((p) => getEffectiveProkerStatus(p) === 'Selesai').length;
     const totalMembers = divisions.reduce(
       (acc, curr) => acc + curr.members.length + (curr.leader ? 1 : 0) + (curr.coLeader ? 1 : 0),
       0
@@ -26,13 +30,7 @@ export const HomePage: React.FC = () => {
     return { totalDivisions, totalProkers, finishedProkers, totalMembers };
   }, [divisions]);
 
-  const upcomingPrograms = divisions
-    .flatMap((d) =>
-      d.programs
-        .filter((p) => p.status === 'Akan Datang' || p.status === 'Berlangsung')
-        .map((p, idx) => ({ ...p, divName: d.shortName, divSlug: d.slug, idx }))
-    )
-    .slice(0, 4);
+
 
   return (
     <div className="space-y-12 sm:space-y-16 lg:space-y-20 pb-16 sm:pb-20 w-full">
@@ -74,7 +72,9 @@ export const HomePage: React.FC = () => {
 
           {/* Kolom Kanan: CircularGallery Landscape 16:9 Besar */}
           <div className="lg:col-span-7 w-full flex items-center justify-center">
-            {settings.hero_gallery && settings.hero_gallery.length > 0 ? (
+            {settings.hero_gallery?.length === 1 ? (
+              <HeroPhoto item={settings.hero_gallery[0]} />
+            ) : settings.hero_gallery && settings.hero_gallery.length > 0 ? (
               <div className="h-[340px] sm:h-[420px] lg:h-[480px] w-full relative overflow-hidden">
                 <CircularGallery
                   items={settings.hero_gallery}
@@ -172,43 +172,8 @@ export const HomePage: React.FC = () => {
           </div>
         </section>
       )}
-
-      {/* 4. Agenda Terdekat (1 Kolom HP, 2 Kolom Tab, 4 Kolom Desktop) */}
-      {upcomingPrograms.length > 0 && (
-        <section className="w-full px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6 sm:mb-8">
-            <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-950 dark:text-white">
-              <Clock size={20} className="text-slate-700 dark:text-secondary shrink-0" /> Kegiatan Terdekat
-            </h2>
-            <Link to="/proker" className="text-xs font-semibold text-slate-900 dark:text-secondary hover:underline flex items-center gap-1 w-fit">
-              Lihat Seluruh Proker <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
-            {upcomingPrograms.map((p, i) => (
-              <SpotlightCard
-                key={i}
-                to={`/proker/${p.divSlug}/${p.idx}`}
-                className="p-5 h-full border border-slate-300/80 dark:border-secondary/20"
-              >
-                <div>
-                  <span className="text-[10px] font-mono uppercase bg-slate-200 dark:bg-primary/40 text-slate-800 dark:text-secondary border border-slate-300 dark:border-secondary/25 px-2.5 py-0.5 rounded-full font-bold">
-                    {p.divName}
-                  </span>
-                  <h4 className="font-bold text-base mt-3 mb-2 text-slate-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-secondary transition-colors leading-snug">
-                    {p.title}
-                  </h4>
-                  <p className="text-xs text-slate-600 dark:text-[#bebeca]/80 line-clamp-2">{p.description}</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-200 dark:border-secondary/15 text-[11px] font-mono text-slate-700 dark:text-secondary flex items-center justify-between">
-                  <span>{p.period || 'Coming Soon'}</span>
-                  <span className="font-bold">{p.status}</span>
-                </div>
-              </SpotlightCard>
-            ))}
-          </div>
-        </section>
-      )}
+{/* 4. KALENDER KEGIATAN & PROKER TERDEKAT (KIRI KALENDER, KANAN LIST) */}
+   <EventCalendarSection />
 
       {/* 5. Visi Singkat Organisasi (Full Kiri-Kanan) */}
       <section className="w-full px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20">

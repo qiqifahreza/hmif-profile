@@ -41,13 +41,11 @@ function localServerlessPlugin(env: Record<string, string>): Plugin {
         });
 
         try {
-          if (req.url.startsWith('/api/auth')) {
-            // @ts-ignore
-            const authHandler = (await import('./api/auth')).default;
+          if (req.url.split('?')[0] === '/api/auth') {
+            const authHandler = (await import('./api/auth.js')).default;
             await authHandler(customReq as never, customRes as never);
-          } else if (req.url.startsWith('/api/data')) {
-            // @ts-ignore
-            const dataHandler = (await import('./api/data')).default;
+          } else if (req.url.split('?')[0] === '/api/data') {
+            const dataHandler = (await import('./api/data.js')).default;
             await dataHandler(customReq as never, customRes as never);
           } else {
             next();

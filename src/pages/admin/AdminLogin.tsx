@@ -7,21 +7,27 @@ export const AdminLogin: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState(false);
-  const { login, isAdmin } = useData();
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const { login, isAdmin, checkingSession } = useData();
   const navigate = useNavigate();
 
+  if (checkingSession) return <div role="status">Memeriksa sesi…</div>;
   if (isAdmin) {
     return <Navigate to="/admin/dashboard" replace />;
   }
-// ✅ Tambahkan "async" dan "await"
-// ✅ Panggil fungsi login dari useData()
   const executeLogin = async () => {
-    const success = await login(username, password);
-    if (success) {
-      navigate('/admin/dashboard');
-    } else {
-      setError(true);
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      await login(username, password);
+      navigate('/admin/dashboard', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error && 'status' in err && err.status === 401
+        ? 'Username atau kata sandi salah.' : 'Server tidak merespons. Silakan coba lagi.');
+    } finally {
+      setPending(false);
     }
   };
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -54,7 +60,7 @@ export const AdminLogin: React.FC = () => {
         {error && (
           <div className="mb-6 p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-xs flex items-center gap-2">
             <ShieldAlert size={16} />
-            <span>Username atau Password salah!</span>
+            <span>{error}</span>
           </div>
         )}
 
@@ -71,7 +77,7 @@ export const AdminLogin: React.FC = () => {
                 value={username}
                 onChange={(e) => {
                   setUsername(e.target.value);
-                  setError(false);
+                  setError('');
                 }}
                 className="w-full bg-[#19191d] border border-[#3c3c44] rounded-xl pl-10 pr-4 py-3 text-white text-sm focus:outline-none focus:border-[#bebeca] transition-colors"
               />
@@ -92,7 +98,7 @@ export const AdminLogin: React.FC = () => {
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
-                  setError(false);
+                  setError('');
                 }}
                 className={`w-full bg-[#19191d] border border-[#3c3c44] rounded-xl pl-10 pr-10 py-3 text-white text-sm focus:outline-none focus:border-[#bebeca] transition-colors ${
                   !showPassword ? 'password-mask' : ''
@@ -113,10 +119,10 @@ export const AdminLogin: React.FC = () => {
 
           <button
             type="button"
-            onClick={executeLogin}
+            disabled={pending} onClick={executeLogin}
             className="w-full bg-[#bebeca] hover:bg-white text-[#121215] font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg mt-2 cursor-pointer"
           >
-            <span>Masuk Dashboard</span>
+            <span>{pending ? 'Memeriksa akun…' : 'Masuk Dashboard'}</span>
             <ArrowRight size={16} />
           </button>
         </div>

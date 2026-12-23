@@ -1,18 +1,28 @@
+import { getEffectiveProkerStatus } from '../../utils/prokerStatus';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, Navigate } from 'react-router-dom';
 import { 
   LogOut, Plus, Trash2, Edit3, ArrowLeft,
-  Calendar, Layers, KeyRound, Palette, Bell, Trophy, BookOpen, Camera, Upload, X, Sun, Moon, Menu, ChevronDown
+  Calendar, Layers, KeyRound, Palette, Bell, Trophy, BookOpen, Camera, Upload, X, Sun, Moon, Menu,
+  ChevronDown, Loader2, CheckCircle2 // <-- Tambahkan Loader2 & CheckCircle2
 } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import type { Member, DivisionProker, ProkerStatus, Announcement, Competition, BlogPost, SiteSettings } from '../../types';
 import { SearchBar } from '../../components/SearchBar';
 import { Pagination } from '../../components/Pagination';
 
+async function runAction(action: () => Promise<void>) {
+  try {
+    await action();
+  } catch (error) {
+    alert(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.');
+  }
+}
+
 export const AdminDashboard: React.FC = () => {
   const { 
     divisions, announcements, competitions, blogs, settings,
-    isAdmin, adminUsername, isDarkMode, toggleTheme, logout, changeCredentials, updateSettings,
+    isAdmin, checkingSession, loadError, isLoading, adminUsername, isDarkMode, toggleTheme, logout, changeCredentials, updateSettings,
     updateDivisionInfo,
     updateLeader, updateCoLeader, addMember, updateMember, deleteMember,
     addProgram, updateProgram, deleteProgram,
@@ -87,33 +97,97 @@ export const AdminDashboard: React.FC = () => {
 
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [newUsername, setNewUsername] = useState(adminUsername);
+  useEffect(() => setNewUsername(adminUsername), [adminUsername]);
   const [newPassword, setNewPassword] = useState('');
 
   // State Modal Edit Informasi Divisi (Nama & Deskripsi)
   const [showDivInfoModal, setShowDivInfoModal] = useState(false);
   const [divInfoForm, setDivInfoForm] = useState({ name: '', shortName: '', about: '' });
 
-  if (!isAdmin) {
-    return <Navigate to="/admin/login" replace />;
-  }
-
   const currentDiv = divisions.find((d) => d.slug === selectedDivSlug) || divisions[0];
 
-  // Helper File Upload Lokal ke Base64
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, callback: (base64: string) => void) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert('Ukuran file maksimal 2 MB agar penyimpanan Supabase lancar.');
-        return;
-      }
+  // State Status Loading Upload & Simpan + Toast Notifikasi
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setToastMsg({ type, text });
+    setTimeout(() => setToastMsg(null), 3500);
+  };
+
+  // Fungsi Cerdas: Otomatis Memperkecil & Mengompres Foto di Browser (Mencegah Limit 4.5MB Vercel)
+  const compressImage = (file: File, maxWidth = 800, quality = 0.68): Promise<string> => {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          callback(reader.result);
-        }
+      reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('File bukan gambar yang valid'));
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Canvas gagal diinisialisasi'));
+
+          ctx.drawImage(img, 0, 0, width, height);
+          // Pertahankan transparansi PNG untuk logo berukuran kecil, sisanya kompres ke JPEG ringan
+          const outputType = file.type === 'image/png' && file.size < 300 * 1024 ? 'image/png' : 'image/jpeg';
+          resolve(canvas.toDataURL(outputType, quality));
+        };
+        img.src = event.target?.result as string;
       };
       reader.readAsDataURL(file);
+    });
+  };
+
+  // Upload 1 Foto (Untuk Logo, Profil Anggota, Poster, Cover)
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, callback: (base64: string) => void) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setIsUploadingFile(true);
+      const compressed = await compressImage(file);
+      callback(compressed);
+      showToast('Foto berhasil diproses & siap disimpan!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memproses foto', 'error');
+    } finally {
+      setIsUploadingFile(false);
+      e.target.value = ''; // Reset input agar bisa pilih file yang sama lagi
+    }
+  };
+
+  // Upload BANYAK Foto Sekaligus (Untuk Galeri Dokumentasi)
+  const handleMultiFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    try {
+      setIsUploadingFile(true);
+      const compressedList: string[] = [];
+      for (const file of files) {
+        const compressed = await compressImage(file);
+        compressedList.push(compressed);
+      }
+      setDocForm((prev) => ({
+        ...prev,
+        photoUrls: [...prev.photoUrls, ...compressedList],
+      }));
+      showToast(`${compressedList.length} foto berhasil ditambahkan ke antrean!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memproses beberapa foto', 'error');
+    } finally {
+      setIsUploadingFile(false);
+      e.target.value = '';
     }
   };
 
@@ -154,51 +228,71 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
     setShowDocModal(true);
   };
 
-  // Simpan Dokumentasi (Langsung Tersinkron ke Supabase)
   const handleSaveDocumentation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!docForm.title.trim()) {
-      alert('Nama kegiatan wajib diisi!');
+      showToast('Nama kegiatan wajib diisi!', 'error');
       return;
     }
 
-    if (isNewDocActivity || docSelectedProkerIdx === -1) {
-      const newProker: DivisionProker = {
-        title: docForm.title.trim(),
-        description: docForm.summary.trim() || 'Kegiatan terdokumentasi.',
-        period: docForm.date,
-        status: 'Selesai',
-        documentation: {
+    try {
+      setIsSaving(true);
+      if (docSelectedProkerIdx === -1) {
+        const newProker: DivisionProker = {
           title: docForm.title.trim(),
-          date: docForm.date,
-          summary: docForm.summary.trim(),
-          photoUrls: docForm.photoUrls,
-        },
-      };
-      await addProgram(selectedDivSlug, newProker);
-    } else {
-      const target = currentDiv.programs[docSelectedProkerIdx];
-      const updated: DivisionProker = {
-        ...target,
-        title: docForm.title.trim(),
-        period: docForm.date || target.period,
-        status: 'Selesai',
-        documentation: {
+          description: docForm.summary.trim() || 'Kegiatan terdokumentasi.',
+          period: docForm.date,
+          status: 'Selesai',
+          documentation: {
+            title: docForm.title.trim(),
+            date: docForm.date,
+            summary: docForm.summary.trim(),
+            photoUrls: docForm.photoUrls,
+          },
+        };
+        await addProgram(selectedDivSlug, newProker);
+      } else {
+        const target = currentDiv.programs[docSelectedProkerIdx];
+        const updated: DivisionProker = {
+          ...target,
           title: docForm.title.trim(),
-          date: docForm.date,
-          summary: docForm.summary.trim(),
-          photoUrls: docForm.photoUrls,
-        },
-      };
-      await updateProgram(selectedDivSlug, docSelectedProkerIdx, updated);
-    }
+          period: target.period || docForm.date,
+          status: 'Selesai',
+          documentation: {
+            title: docForm.title.trim(),
+            date: docForm.date,
+            summary: docForm.summary.trim(),
+            photoUrls: docForm.photoUrls,
+          },
+        };
+        await updateProgram(selectedDivSlug, docSelectedProkerIdx, updated);
+      }
 
-    setShowDocModal(false);
+      setShowDocModal(false);
+      showToast('Dokumentasi & foto berhasil diupload ke server!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengupload ke server!', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // 1. Set 5 item per halaman untuk admin
   const [adminSearch, setAdminSearch] = useState('');
   const [adminPage, setAdminPage] = useState(1);
+  if (checkingSession) return <div role="status">Memeriksa sesi…</div>;
+  if (!isAdmin) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  if (isLoading) return (
+    <div role="status" className="m-auto px-6 text-center">
+      <p className="font-semibold">Memuat dashboard…</p>
+      <p className="mt-2 text-sm opacity-75">Sesi admin aktif. Mengambil data divisi dan foto kegiatan dari Supabase.</p>
+    </div>
+  );
+  if (loadError) return <div>Data belum tersedia. Coba muat ulang sebelum mengedit.</div>;
+  if (!currentDiv) return <div role="alert">Data divisi belum tersedia.</div>;
   const adminItemsPerPage = 5;
 
   const handleSearchChange = (val: string) => {
@@ -224,7 +318,8 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
   };
 
   // 2. Program Kerja (5 item)
-  const filteredPrograms = currentDiv.programs.filter((p) =>
+  const indexedPrograms = currentDiv.programs.map((program, index) => ({ program, index }));
+  const filteredPrograms = indexedPrograms.filter(({ program: p }) =>
     p.title.toLowerCase().includes(adminSearch.toLowerCase()) ||
     p.description.toLowerCase().includes(adminSearch.toLowerCase())
   );
@@ -232,7 +327,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
   const paginatedPrograms = filteredPrograms.slice((adminPage - 1) * adminItemsPerPage, adminPage * adminItemsPerPage);
 
   // 3. Dokumentasi (5 item)
-  const filteredDocs = currentDiv.programs.filter((p) =>
+  const filteredDocs = indexedPrograms.filter(({ program: p }) =>
     p.title.toLowerCase().includes(adminSearch.toLowerCase()) ||
     (p.documentation?.summary && p.documentation.summary.toLowerCase().includes(adminSearch.toLowerCase()))
   );
@@ -548,7 +643,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           </button>
           <button
             type="button"
-            onClick={() => { logout(); navigate('/admin/login'); }}
+            onClick={() => runAction(async () => { await logout(); navigate('/admin/login'); })}
             className="py-2 px-3 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-600 dark:text-red-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
           >
             <LogOut size={13} /> Keluar
@@ -584,7 +679,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
             <div className="liquid-glass rounded-3xl p-6 lg:p-8 border border-slate-200 dark:border-[#3c3c44] shadow-sm dark:shadow-2xl space-y-6">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">Kustomisasi Tampilan &amp; Konten Website</h2>
               
-              <form onSubmit={async (e) => { e.preventDefault(); await updateSettings(siteForm); alert('Pengaturan tersimpan ke Supabase!'); }} className="space-y-6">
+              <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await updateSettings(siteForm); alert('Pengaturan tersimpan ke Supabase!'); })} className="space-y-6">
                 
                 {/* 1. Palet Warna */}
                 <div className="space-y-3 p-5 rounded-2xl border border-slate-200 dark:border-[#3c3c44] bg-white/70 dark:bg-[#16161b]">
@@ -1037,12 +1132,12 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                 </div>
               ) : (
                 <div className="grid md:grid-cols-2 gap-4">
-                  {paginatedPrograms.map((p, idx) => (
+                  {paginatedPrograms.map(({ program: p, index: idx }) => (
                     <div key={idx} className="liquid-glass p-6 rounded-2xl border border-slate-300 dark:border-[#3c3c44] space-y-3">
                       <div className="flex justify-between items-start">
                         <div>
                           <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-[#3c3c44] text-slate-800 dark:text-[#bebeca] border border-slate-300 dark:border-[#bebeca]/20">
-                            {p.status}
+                            {getEffectiveProkerStatus(p)}
                           </span>
                           <h4 className="font-bold text-base text-slate-900 dark:text-white mt-2">{p.title}</h4>
                         </div>
@@ -1121,7 +1216,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                 </div>
               ) : (
                 <div className="grid md:grid-cols-2 gap-4">
-                  {paginatedDocs.map((p, idx) => (
+                  {paginatedDocs.map(({ program: p, index: idx }) => (
                     <div key={idx} className="liquid-glass p-6 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex flex-col justify-between">
                       <div>
                         <div className="flex justify-between items-start mb-2">
@@ -1132,7 +1227,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                             <h4 className="font-bold text-base text-slate-900 dark:text-white mt-2 leading-snug">{p.title}</h4>
                           </div>
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-500">
-                            {p.status}
+                            {getEffectiveProkerStatus(p)}
                           </span>
                         </div>
 
@@ -1216,7 +1311,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                       </div>
                       <div className="flex gap-2">
                         <button type="button" onClick={() => { setAnnForm(a); setShowAnnModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
-                        <button type="button" onClick={async () => { if (confirm('Hapus pengumuman ini?')) await deleteAnnouncement(a.id); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
+                        <button type="button" onClick={() => runAction(async () => { if (confirm('Hapus pengumuman ini?')) await deleteAnnouncement(a.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
                       </div>
                     </div>
                   ))}
@@ -1264,7 +1359,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                       </div>
                       <div className="flex gap-1.5">
                         <button type="button" onClick={() => { setCompForm(c); setShowCompModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
-                        <button type="button" onClick={async () => { if (confirm('Hapus kompetisi ini?')) await deleteCompetition(c.id); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
+                        <button type="button" onClick={() => runAction(async () => { if (confirm('Hapus kompetisi ini?')) await deleteCompetition(c.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
                       </div>
                     </div>
                   ))}
@@ -1314,7 +1409,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                       </div>
                       <div className="flex gap-2">
                         <button type="button" onClick={() => { setBlogForm(b); setShowBlogModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
-                        <button type="button" onClick={async () => { if (confirm('Hapus artikel ini?')) await deleteBlog(b.id); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
+                        <button type="button" onClick={() => runAction(async () => { if (confirm('Hapus artikel ini?')) await deleteBlog(b.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
                       </div>
                     </div>
                   ))}
@@ -1338,11 +1433,11 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
             <p className="text-xs text-slate-500 dark:text-[#bebeca]/70">Ubah nama resmi, singkatan (badge), dan deskripsi divisi ini.</p>
 
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => runAction(async () => {
                 e.preventDefault();
                 await updateDivisionInfo(selectedDivSlug, divInfoForm);
                 setShowDivInfoModal(false);
-              }}
+              })}
               className="space-y-4"
             >
               <div>
@@ -1434,17 +1529,16 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                         onChange={(e) => {
                           const val = e.target.value;
                           if (val === '__NEW__') {
-                            setDocSelectedProkerIdx(-1);
-                            setDocForm({ ...docForm, title: '' });
+                            handleOpenAddDocModal();
                           } else {
-                            const pIdx = Number(val);
-                            setDocSelectedProkerIdx(pIdx);
-                            const p = currentDiv.programs[pIdx];
+                            const index = Number(val);
+                            const program = currentDiv.programs[index];
+                            setDocSelectedProkerIdx(index);
                             setDocForm({
-                              ...docForm,
-                              title: p.title,
-                              date: p.period || docForm.date,
-                              summary: p.description || docForm.summary,
+                              title: program.title,
+                              date: program.documentation?.date || program.period || '',
+                              summary: program.documentation?.summary || program.description || '',
+                              photoUrls: program.documentation?.photoUrls || [],
                             });
                           }
                         }}
@@ -1514,13 +1608,32 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   </div>
                 )}
 
-                <label className="cursor-pointer w-full py-2.5 bg-[#232329] hover:bg-[#3c3c44] border border-[#3c3c44] rounded-xl text-xs text-white flex items-center justify-center gap-2 transition-colors">
-                  <Upload size={14} /> Pilih Foto dari Komputer / HP
+                {/* Tombol Pilih Foto (Mendukung Banyak File Sekaligus + Indikator Loading) */}
+                <label
+                  className={`w-full py-2.5 border rounded-xl text-xs flex items-center justify-center gap-2 transition-colors ${
+                    isUploadingFile
+                      ? 'bg-slate-200 dark:bg-[#3c3c44] text-slate-600 dark:text-[#bebeca] cursor-wait opacity-80 border-slate-300 dark:border-[#3c3c44]'
+                      : 'cursor-pointer bg-[#232329] hover:bg-[#3c3c44] border-[#3c3c44] text-white'
+                  }`}
+                >
+                  {isUploadingFile ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Memproses &amp; Mengompres Foto...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={14} />
+                      <span>Pilih Foto dari Komputer / HP (Bisa Banyak Sekaligus)</span>
+                    </>
+                  )}
                   <input
                     type="file"
                     accept="image/*"
+                    multiple // <-- Sekarang bisa langsung pilih banyak foto sekaligus!
+                    disabled={isUploadingFile}
                     className="hidden"
-                    onChange={(e) => handleFileUpload(e, (base64) => setDocForm({ ...docForm, photoUrls: [...docForm.photoUrls, base64] }))}
+                    onChange={handleMultiFileUpload}
                   />
                 </label>
 
@@ -1550,20 +1663,44 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setShowDocModal(false)}
-                  className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white hover:bg-[#232329] cursor-pointer"
+                  className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white hover:bg-[#232329] cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg hover:bg-white cursor-pointer"
+                  disabled={isSaving || isUploadingFile}
+                  className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg hover:bg-white cursor-pointer disabled:opacity-50 disabled:cursor-wait flex items-center gap-2"
                 >
-                  Simpan Dokumentasi
+                  {isSaving ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Mengupload ke Server...</span>
+                    </>
+                  ) : (
+                    'Simpan Dokumentasi'
+                  )}
                 </button>
               </div>
             </form>
           </div>
+          {/* ========================================================
+          TOAST NOTIFIKASI MELAYANG (POJOK KANAN ATAS)
+         ======================================================== */}
+      {toastMsg && (
+        <div
+          className={`fixed top-5 right-5 z-[200] px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs font-bold animate-fade-down ${
+            toastMsg.type === 'error'
+              ? 'bg-red-600 text-white border-red-400'
+              : 'bg-emerald-600 text-white border-emerald-400'
+          }`}
+        >
+          {toastMsg.type === 'error' ? <X size={16} /> : <CheckCircle2 size={16} />}
+          <span>{toastMsg.text}</span>
+        </div>
+      )}
         </div>
       )}
 
@@ -1574,14 +1711,14 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{isEditingLeader ? 'Edit Pimpinan Divisi' : memberIndex !== null ? 'Edit Data Anggota' : 'Tambah Anggota Baru'}</h3>
-            <form onSubmit={async (e) => {
+            <form onSubmit={(e) => runAction(async () => {
               e.preventDefault();
               if (isEditingLeader === 'leader') await updateLeader(selectedDivSlug, memberForm);
               else if (isEditingLeader === 'coLeader') await updateCoLeader(selectedDivSlug, memberForm);
               else if (memberIndex !== null) await updateMember(selectedDivSlug, memberIndex, memberForm);
               else await addMember(selectedDivSlug, memberForm);
               setShowMemberModal(false);
-            }} className="space-y-4">
+            })} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Nama Lengkap</label>
                 <input type="text" value={memberForm.name} onChange={(e) => setMemberForm({...memberForm, name: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" required />
@@ -1644,12 +1781,12 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-xl w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{programIndex !== null ? 'Edit Proker' : 'Tambah Proker'}</h3>
-            <form onSubmit={async (e) => {
+            <form onSubmit={(e) => runAction(async () => {
               e.preventDefault();
               if (programIndex !== null) await updateProgram(selectedDivSlug, programIndex, programForm);
               else await addProgram(selectedDivSlug, programForm);
               setShowProgramModal(false);
-            }} className="space-y-4">
+            })} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Nama Program Kerja</label>
                 <input type="text" value={programForm.title} onChange={(e) => setProgramForm({...programForm, title: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" required />
@@ -1687,7 +1824,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{annForm.id ? 'Edit Pengumuman' : 'Buat Pengumuman'}</h3>
-            <form onSubmit={async (e) => { e.preventDefault(); await saveAnnouncement(annForm); setShowAnnModal(false); }} className="space-y-4">
+            <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await saveAnnouncement(annForm); setShowAnnModal(false); })} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Judul Pengumuman</label>
                 <input type="text" value={annForm.title || ''} onChange={(e) => setAnnForm({...annForm, title: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" required />
@@ -1724,7 +1861,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{compForm.id ? 'Edit Kompetisi' : 'Tambah Kompetisi'}</h3>
-            <form onSubmit={async (e) => { e.preventDefault(); await saveCompetition(compForm); setShowCompModal(false); }} className="space-y-4">
+            <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await saveCompetition(compForm); setShowCompModal(false); })} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Nama Lomba</label>
                 <input type="text" value={compForm.title || ''} onChange={(e) => setCompForm({...compForm, title: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" required />
@@ -1765,7 +1902,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-xl w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{blogForm.id ? 'Edit Artikel' : 'Tulis Artikel Baru'}</h3>
-            <form onSubmit={async (e) => { e.preventDefault(); await saveBlog(blogForm); setShowBlogModal(false); }} className="space-y-4">
+            <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await saveBlog(blogForm); setShowBlogModal(false); })} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Judul Artikel</label>
                 <input type="text" value={blogForm.title || ''} onChange={(e) => setBlogForm({...blogForm, title: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" required />
@@ -1821,7 +1958,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button onClick={() => setShowAccountModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button onClick={async () => { await changeCredentials(newUsername, newPassword); alert('Akun berhasil diperbarui!'); setShowAccountModal(false); }} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
+                <button onClick={() => runAction(async () => { await changeCredentials(newUsername, newPassword); setNewPassword(''); alert('Akun berhasil diperbarui!'); setShowAccountModal(false); })} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
               </div>
             </div>
           </div>
@@ -1855,14 +1992,14 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               </button>
               <button
                 type="button"
-                onClick={async () => {
+                onClick={() => runAction(async () => {
                   if (deleteTarget.type === 'program') {
                     await deleteProgram(deleteTarget.slug, deleteTarget.index);
                   } else {
                     await deleteMember(deleteTarget.slug, deleteTarget.index);
                   }
                   setDeleteTarget(null);
-                }}
+                })}
                 className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-lg transition-all cursor-pointer"
               >
                 Ya, Hapus Data

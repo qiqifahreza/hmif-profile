@@ -26,3 +26,14 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
+.vercel/
+
+# Private exports and key material
+*.bak
+*.dump
+*.pem
+*.key
+*backup*.json
+*backup*.sql

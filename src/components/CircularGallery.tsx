@@ -375,6 +375,7 @@ const CircularGallery = ({
   const buttonsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const engineRef = useRef<Engine | null>(null);
   const fontRef = useRef(font);
+  const [fallback, setFallback] = useState(false);
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
   const list = Array.isArray(items) ? items : [];
@@ -430,10 +431,17 @@ const CircularGallery = ({
       depth: false,
       stencil: false
     });
-    if (!container || !canvas || !labelLayer || !caption || !gl) return undefined;
+    if (!container || !canvas || !labelLayer || !caption) return;
+    if (!gl) {
+      setFallback(true);
+      return;
+    }
 
     const program = link(gl);
-    if (!program) return undefined;
+    if (!program) {
+      setFallback(true);
+      return;
+    }
     const u = program.uniforms;
 
     const vertices: number[] = [];
@@ -544,6 +552,7 @@ const CircularGallery = ({
         entry.loaded = true;
         wake();
       };
+      image.onerror = () => { if (textures.has(url)) setFallback(true); };
       image.src = url;
       return entry;
     };
@@ -1192,7 +1201,15 @@ const CircularGallery = ({
       aria-label="Image gallery"
       {...rest}
     >
-      <canvas ref={canvasRef} className={CLASSES.canvas} aria-hidden="true" />
+      {fallback && (
+        <div className="absolute inset-0 z-10 flex snap-x snap-mandatory overflow-x-auto">
+          {list.map((item, index) => (
+            <img key={index} src={item.image} alt={item.text || item.alt || 'Galeri HMIF'}
+              className="w-full shrink-0 snap-center rounded-2xl object-contain" />
+          ))}
+        </div>
+      )}
+      <canvas hidden={fallback} ref={canvasRef} className={CLASSES.canvas} aria-hidden="true" />
       <div ref={labelsRef} className={CLASSES.labels} aria-hidden="true" />
       <div ref={captionRef} className={CLASSES.caption} aria-hidden={!open}>
         {current?.text && <h4 className="font-bold text-base sm:text-lg mb-1">{current.text}</h4>}

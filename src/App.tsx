@@ -21,7 +21,7 @@ import { DivisionPage } from './pages/DivisionPage';
 
 // Halaman Admin
 import { AdminLogin } from './pages/admin/AdminLogin';
-import { AdminDashboard } from './pages/admin/AdminDashboard';
+const AdminDashboard = React.lazy(async () => ({ default: (await import('./pages/admin/AdminDashboard')).AdminDashboard }));
 
 import Topography from './components/Topography';
 import { useData } from './context/DataContext';
@@ -50,6 +50,7 @@ const PublicLayout: React.FC = () => {
           <Route path="/pengumuman" element={<AnnouncementPage />} />
           <Route path="/kompetisi" element={<CompetitionPage />} />
           <Route path="/blog" element={<BlogPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
@@ -59,11 +60,11 @@ const PublicLayout: React.FC = () => {
 };
 export const App: React.FC = () => {
   return (
-    <DataProvider>
-      <BrowserRouter>
+    <BrowserRouter>
+      <DataProvider>
         <AppContent />
-      </BrowserRouter>
-    </DataProvider>
+      </DataProvider>
+    </BrowserRouter>
   );
 };
 
@@ -111,7 +112,7 @@ const AppContent: React.FC = () => {
           {/* Rute Admin */}
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="/admin/login" element={<AdminLogin />} />
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/admin/dashboard" element={<React.Suspense fallback="Memuat…"><AdminDashboard /></React.Suspense>} />
 
           {/* Rute Publik */}
           <Route path="*" element={<PublicLayout />} />

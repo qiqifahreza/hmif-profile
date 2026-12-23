@@ -7,6 +7,7 @@ import { SearchBar } from '../components/SearchBar';
 import { Pagination } from '../components/Pagination';
 import { CardSkeleton } from '../components/Skeleton';
 import type { ProkerStatus } from '../types';
+import { getEffectiveProkerStatus } from '../utils/prokerStatus';
 
 export const ProkerPage: React.FC = () => {
   const { divisions, isLoading } = useData();
@@ -17,10 +18,11 @@ export const ProkerPage: React.FC = () => {
 
   const statuses: ('Semua' | ProkerStatus)[] = ['Semua', 'Direncanakan', 'Akan Datang', 'Berlangsung', 'Selesai'];
 
-  const allPrograms = useMemo(() => {
+const allPrograms = useMemo(() => {
     return divisions.flatMap((d) =>
       d.programs.map((p, idx) => ({
         ...p,
+        status: getEffectiveProkerStatus(p), // <-- Hitung status otomatis berdasarkan tanggal!
         divName: d.name,
         divShort: d.shortName,
         divSlug: d.slug,

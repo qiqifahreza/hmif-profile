@@ -5,6 +5,7 @@ import type { Member } from '../types';
 import { useData } from '../context/DataContext';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { MemberSkeleton } from '../components/Skeleton';
+import { getEffectiveProkerStatus } from '../utils/prokerStatus';
 
 const MemberAvatar: React.FC<{ member: Member; isLeader: boolean }> = ({ member, isLeader }) => {
   const [hasError, setHasError] = useState(false);
@@ -45,6 +46,7 @@ export const DivisionPage: React.FC = () => {
   const { divisions, isLoading } = useData();
   const division = divisions.find((d) => d.slug === slug);
 
+  if (!division && isLoading) return <div role="status" className="p-8 text-center">Memuat divisi…</div>;
   if (!division) {
     return (
       <div className="min-h-[60vh] flex flex-col justify-center items-center px-4 text-center">
@@ -149,7 +151,9 @@ export const DivisionPage: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {division.programs.map((proker, index) => (
+            {division.programs.map((proker, index) => {
+    const effectiveStatus = getEffectiveProkerStatus(proker);
+    return (
               <SpotlightCard
                 key={index}
                 to={`/proker/${division.slug}/${index}`}
@@ -157,7 +161,8 @@ export const DivisionPage: React.FC = () => {
               >
                 <div>
                   <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-primary/30 text-slate-800 dark:text-secondary border border-slate-300 dark:border-secondary/25">
-                    {proker.status || 'Direncanakan'}
+
+                    {effectiveStatus}
                   </span>
                   <h3 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white mt-3 mb-2.5 leading-snug group-hover:text-blue-600 dark:group-hover:text-secondary transition-colors">
                     {proker.title}
@@ -176,7 +181,8 @@ export const DivisionPage: React.FC = () => {
                   </span>
                 </div>
               </SpotlightCard>
-            ))}
+            );
+  })}
           </div>
         )}
       </div>

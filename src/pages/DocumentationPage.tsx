@@ -7,6 +7,7 @@ import { SearchBar } from '../components/SearchBar';
 import { Pagination } from '../components/Pagination';
 import { DocSkeleton } from '../components/Skeleton';
 import type { ProkerStatus } from '../types';
+import { getEffectiveProkerStatus } from '../utils/prokerStatus';
 
 export const DocumentationPage: React.FC = () => {
   const { divisions, isLoading } = useData();
@@ -25,6 +26,7 @@ export const DocumentationPage: React.FC = () => {
     return divisions.flatMap((d) =>
       d.programs.map((p, idx) => ({
         ...p,
+        status: getEffectiveProkerStatus(p),
         divName: d.name,
         divShort: d.shortName,
         divSlug: d.slug,

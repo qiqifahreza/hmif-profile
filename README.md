@@ -1,32 +1,38 @@
-# React + TypeScript + Vite
+# Portal HMIF UISI
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Profil organisasi, program kerja, kalender, dokumentasi dan CMS Kabinet Samvaya. React dan Vite menyajikan antarmuka. Fungsi Node.js menghubungkan browser dengan Supabase.
 
-Currently, two official plugins are available:
+**Sebelum memperbarui situs aktif**, ikuti [migrasi database dan akun](database/README.md). Login lama dengan kata sandi teks biasa akan ditolak.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Menjalankan proyek
 
-## React Compiler
+Gunakan Node.js 24 LTS atau lebih baru dan npm. Jalankan dari root repositori.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci
+cp -n .env.example .env
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Isi variabel server di [.env.example](.env.example) dalam berkas lokal .env. Gunakan proyek pengujian untuk pengembangan. Buat ADMIN_SECRET_TOKEN acak dengan `openssl rand -hex 32`. Jangan memakai awalan VITE_ untuk rahasia. URL lama VITE_SUPABASE_URL masih diterima.
+
+```sh
+npm run dev
+npm run lint
+npm test
+npm run build
+```
+
+Buka URL dari Vite. Login tersedia di /admin/login. Gunakan server dev untuk mencoba API karena vite preview hanya menyajikan hasil build statis.
+
+## Peta proyek
+
+| Folder | Tanggung jawab |
+| --- | --- |
+| [src](src/README.md) | Antarmuka dan rute |
+| [api](api/README.md) | Endpoint HTTP |
+| [server](server/README.md) | Akses database dan sesi |
+| [database](database/README.md) | Skema, akses dan penyiapan akun |
+| [tests](tests/README.md) | Pengujian regresi |
+| [docs](docs/README.md) | Temuan audit dan publikasi .my.id |
+
+Konfigurasi Vite menjalankan handler API lokal. vercel.json mengarahkan rute aplikasi ke halaman utama dan mempertahankan jalur /api/.

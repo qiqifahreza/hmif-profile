@@ -1,3 +1,4 @@
+BEGIN;
 -- =========================================================================
 -- DATABASE SCHEMA: HMIF UISI - KABINET SAMVAYA
 -- Platform: Supabase (PostgreSQL)
@@ -12,11 +13,6 @@ CREATE TABLE IF NOT EXISTS admin_creds (
   username TEXT NOT NULL,
   password TEXT NOT NULL
 );
-
-INSERT INTO admin_creds (id, username, password)
-VALUES (1, 'admin', 'samvaya2026')
-ON CONFLICT (id) DO NOTHING;
-
 
 -- -------------------------------------------------------------------------
 -- 2. TABEL PENGATURAN SITUS & TEMA (site_settings)
@@ -134,19 +130,8 @@ DROP POLICY IF EXISTS "Public full on site_settings" ON site_settings;
 DROP POLICY IF EXISTS "Public full on announcements" ON announcements;
 DROP POLICY IF EXISTS "Public full on competitions" ON competitions;
 DROP POLICY IF EXISTS "Public full on blogs" ON blogs;
-
--- Terapkan policy akses
-CREATE POLICY "Public read divisions" ON divisions FOR SELECT USING (true);
-CREATE POLICY "Public write divisions" ON divisions FOR ALL USING (true);
-
-CREATE POLICY "Public read admin_creds" ON admin_creds FOR SELECT USING (true);
-CREATE POLICY "Public write admin_creds" ON admin_creds FOR ALL USING (true);
-
-CREATE POLICY "Public full on site_settings" ON site_settings FOR ALL USING (true);
-CREATE POLICY "Public full on announcements" ON announcements FOR ALL USING (true);
-CREATE POLICY "Public full on competitions" ON competitions FOR ALL USING (true);
-CREATE POLICY "Public full on blogs" ON blogs FOR ALL USING (true);
-
+REVOKE ALL ON public.admin_creds, public.divisions, public.site_settings, public.announcements, public.competitions, public.blogs FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.admin_creds, public.divisions, public.site_settings, public.announcements, public.competitions, public.blogs TO service_role;
 
 -- -------------------------------------------------------------------------
 -- 8. DATA AWAL (SEED DATA) KABINET SAMVAYA 2026/2027
@@ -242,3 +227,4 @@ VALUES
   '[{"title": "Industrial Tech Visit", "description": "Studi ekskursi ke korporasi dan industri IT terkemuka.", "period": "Semester Genap", "status": "Direncanakan"}]'
 )
 ON CONFLICT (slug) DO NOTHING;
+COMMIT;

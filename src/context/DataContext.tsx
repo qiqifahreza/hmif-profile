@@ -1,5 +1,8 @@
+import { prepareSettings, prepareDivision } from '../lib/media';
+import { request } from '../lib/api';
+import { DEFAULT_SETTINGS, enforceDivisionOrder } from '../data/defaults';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { divisionsData as initialDivisionsData } from '../data/divisionsData';
+import { useLocation } from 'react-router-dom';
 import type { 
   DivisionDetail, Member, DivisionProker, 
   Announcement, Competition, BlogPost, SiteSettings 
@@ -15,9 +18,11 @@ interface DataContextType {
   isDarkMode: boolean;
   toggleTheme: () => void;
   isAdmin: boolean;
+  checkingSession: boolean;
+  loadError: boolean;
   adminUsername: string;
   login: (user: string, pass: string) => Promise<boolean>;
-  logout: () => void;
+  logout: () => Promise<void>;
   changeCredentials: (newUsername: string, newPassword: string) => Promise<void>;
   updateSettings: (newSettings: Partial<SiteSettings>) => Promise<void>;
   updateDivisionInfo: (slug: string, info: { name: string; shortName: string; about: string }) => Promise<void>;
@@ -37,61 +42,12 @@ interface DataContextType {
   deleteBlog: (id: string) => Promise<void>;
 }
 
-const STRICT_DIVISION_ORDER = [
-  'kahim-wakahim',
-  'sekretaris',
-  'bendahara',
-  'psdm',
-  'kominfo',
-  'ristek',
-  'kewirausahaan',
-  'humas',
-];
-
-const enforceDivisionOrder = (list: DivisionDetail[]): DivisionDetail[] => {
-  const orderedList: DivisionDetail[] = [];
-  STRICT_DIVISION_ORDER.forEach((slug) => {
-    const found = list.find((item) => item.slug?.trim().toLowerCase() === slug);
-    if (found) orderedList.push(found);
-  });
-  list.forEach((item) => {
-    if (!STRICT_DIVISION_ORDER.includes(item.slug?.trim().toLowerCase())) {
-      orderedList.push(item);
-    }
-  });
-  return orderedList;
-};
-
-const DEFAULT_SETTINGS: SiteSettings = {
-  org_name: 'Himpunan Mahasiswa Informatika',
-  univ_name: 'Universitas Internasional Semen Indonesia',
-  cabinet_name: 'KABINET SAMVAYA',
-  period: '2026/2027',
-  hero_title: 'Ruang Akselerasi, Inovasi & Karya Nyata Informatika',
-  hero_subtitle: 'Wadah kolaborasi dan pengembangan potensi mahasiswa Informatika UISI berdaya saing global.',
-  vision: 'Menjadikan HMIF UISI sebagai wadah akselerasi potensi mahasiswa informatika yang unggul, berintegritas, inklusif, dan adaptif terhadap perkembangan teknologi global.',
-  mission: [
-    'Membangun iklim riset, inovasi software, dan kompetisi teknologi yang berdaya saing tinggi.',
-    'Menyelenggarakan pembinaan karakter, etika, dan kepemimpinan yang berkelanjutan.',
-    'Memperluas jejaring strategis dengan alumni, civitas akademika, dan dunia industri IT nasional.'
-  ],
-  logo_url: '',
-  primary_color_dark: '#3c3c44',
-  secondary_color_dark: '#bebeca',
-  primary_color_light: '#3c3c44',
-  secondary_color_light: '#bebeca',
-  hero_gallery: [],
-  // Di dalam DEFAULT_SETTINGS:
-  topography_color: '#bebeca',
-  topography_opacity: 0.45,
-};
-
 const DataContext = createContext<DataContextType | undefined>(undefined);
 const TOKEN_KEY = 'hmif_serverless_token';
 const USERNAME_KEY = 'hmif_serverless_user';
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [divisions, setDivisions] = useState<DivisionDetail[]>(() => enforceDivisionOrder(initialDivisionsData));
+  const [divisions, setDivisions] = useState<DivisionDetail[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [competitions, setCompetitions] = useState<Competition[]>([]);
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
@@ -99,9 +55,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => localStorage.getItem('hmif_theme') !== 'light');
   
-  const [adminToken, setAdminToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
-  const [adminUsername, setAdminUsername] = useState<string>(() => localStorage.getItem(USERNAME_KEY) || 'admin');
-  const isAdmin = Boolean(adminToken);
+  const { pathname } = useLocation();
+  const adminRoute = pathname.startsWith('/admin');
+  const [adminUsername, setAdminUsername] = useState('');
+  const [checkingSession, setCheckingSession] = useState(adminRoute);
+  const isAdmin = !!adminUsername;
 
   const applyThemeColors = useCallback((dark: boolean, currentSettings: SiteSettings) => {
     const root = document.documentElement;
@@ -116,206 +74,193 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const toggleTheme = () => {
-    setIsDarkMode((prev) => {
-      const next = !prev;
-      localStorage.setItem('hmif_theme', next ? 'dark' : 'light');
-      applyThemeColors(next, settings);
-      return next;
-    });
-  };
+  const toggleTheme = () => setIsDarkMode(!isDarkMode);
+  useEffect(() => {
+    localStorage.setItem('hmif_theme', isDarkMode ? 'dark' : 'light');
+    applyThemeColors(isDarkMode, settings);
+  }, [applyThemeColors, isDarkMode, settings]);
 
-  // 1. AMBIL SELURUH DATA DARI SERVERLESS API (/api/data)
-  const fetchAllData = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const res = await fetch('/api/data');
-      if (!res.ok) throw new Error('Gagal mengambil data dari serverless API');
-      
-      const json = await res.json();
-      if (json.settings) {
-        setSettings(json.settings);
-        applyThemeColors(isDarkMode, json.settings);
-      }
-      if (json.divisions && json.divisions.length > 0) {
-        const formatted = json.divisions.map((r: Record<string, unknown>) => ({
-          slug: r.slug,
-          name: r.name,
-          shortName: r.short_name,
-          about: r.about,
-          leader: r.leader,
-          coLeader: r.co_leader,
-          members: r.members || [],
-          programs: r.programs || [],
-        }));
-        setDivisions(enforceDivisionOrder(formatted));
-      }
-      if (json.announcements) setAnnouncements(json.announcements);
-      if (json.competitions) setCompetitions(json.competitions);
-      if (json.blogs) setBlogs(json.blogs);
-    } catch (err) {
-      console.error('Fetch Serverless Error:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [applyThemeColors, isDarkMode]);
+  const revision = React.useRef(0);
+  const clearSession = useCallback(() => {
+    revision.current++;
+    setAdminUsername('');
+    setAnnouncements(items => items.filter(item => item.is_published));
+    setBlogs(items => items.filter(item => item.is_published));
+    setIsLoading(false);
+  }, []);
+
+  const logout = async () => {
+    await request('auth', { action: 'logout' });
+    clearSession();
+  };
 
   useEffect(() => {
-    fetchAllData();
-  }, [fetchAllData]);
-
-  // Helper Pengiriman Mutasi Serverless
-  const sendServerlessMutation = async (type: string, payload: unknown) => {
-    try {
-      await fetch('/api/data', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ type, payload }),
-      });
-    } catch (err) {
-      console.error('Mutation Error:', err);
+    for (const storage of [localStorage, sessionStorage]) {
+      storage.removeItem(TOKEN_KEY);
+      storage.removeItem(USERNAME_KEY);
     }
+    if (!adminRoute) {
+      clearSession();
+      setIsLoading(true);
+      return;
+    }
+    let active = true;
+    setCheckingSession(true);
+    request('auth', { action: 'session' })
+      .then(result => { if (active) setAdminUsername(result.username || ''); })
+      .catch(() => { if (active) clearSession(); })
+      .finally(() => { if (active) setCheckingSession(false); });
+    return () => { active = false; };
+  }, [adminRoute, clearSession]);
+
+  const [loadError, setLoadError] = useState(false);
+  const fetchAllData = useCallback(async () => {
+    const current = ++revision.current;
+    setIsLoading(true);
+    try {
+      const json = await request('data', undefined, adminRoute);
+      if (current !== revision.current) return;
+      setSettings({ ...DEFAULT_SETTINGS, ...json.settings });
+      setDivisions(enforceDivisionOrder(json.divisions.map(
+        (row: DivisionDetail & { short_name: string; co_leader?: Member }) => ({
+          ...row, shortName: row.short_name, coLeader: row.co_leader,
+          members: row.members ?? [], programs: row.programs ?? [],
+        })
+      )));
+      setAnnouncements(json.announcements);
+      setCompetitions(json.competitions);
+      setBlogs(json.blogs);
+      setLoadError(false);
+    } catch (error) {
+      if (current !== revision.current) return;
+      if (error instanceof Error && 'status' in error && error.status === 403) clearSession();
+      setLoadError(true);
+    } finally {
+      if (current === revision.current) setIsLoading(false);
+    }
+  }, [adminRoute, clearSession]);
+
+  useEffect(() => {
+    if (adminRoute && (!isAdmin || checkingSession)) return;
+    const timer = setTimeout(() => void fetchAllData(), 0);
+    return () => { clearTimeout(timer); revision.current++; };
+  }, [fetchAllData, adminRoute, checkingSession, isAdmin]);
+
+  const login = async (username: string, password: string) => {
+    const result = await request('auth', { action: 'login', username, password });
+    setIsLoading(true);
+    setAdminUsername(result.username);
+    return true;
   };
 
-  // 2. LOGIN ADMIN VIA SERVERLESS (/api/auth)
-  const login = async (user: string, pass: string): Promise<boolean> => {
+  const mutate = async (path: 'auth' | 'data', body: unknown) => {
     try {
-      const res = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', username: user, password: pass }),
-      });
-      const data = await res.json();
-      if (data.success && data.token) {
-        setAdminToken(data.token);
-        setAdminUsername(data.username);
-        localStorage.setItem(TOKEN_KEY, data.token);
-        localStorage.setItem(USERNAME_KEY, data.username);
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
+      return await request(path, body);
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 403) clearSession();
+      throw error;
     }
-  };
-
-  const logout = () => {
-    setAdminToken(null);
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USERNAME_KEY);
   };
 
   const changeCredentials = async (newUsername: string, newPassword: string) => {
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        action: 'change-credentials',
-        newUsername,
-        newPassword,
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      setAdminUsername(data.username);
-      localStorage.setItem(USERNAME_KEY, data.username);
-    }
+    const result = await mutate('auth', { action: 'change-credentials', newUsername, newPassword });
+    setAdminUsername(result.username);
   };
 
-  // 3. MUTASI DATA TERPUSAT
-  const updateSettings = async (newSettings: Partial<SiteSettings>) => {
-    const merged = { ...settings, ...newSettings };
-    setSettings(merged);
-    applyThemeColors(isDarkMode, merged);
+  const sendServerlessMutation = (type: string, payload: unknown) => mutate('data', { type, payload });
+
+  const uploadPublicImage = async (image: string): Promise<string> => {
+    if (!image.startsWith('data:')) return image;
+    if (image.length > 4194336) throw new Error('Ukuran foto melebihi 3 MB.');
+    const result = await sendServerlessMutation('upload-image', { image });
+    return result.url;
+  };
+
+  const updateSettings = async (input: Partial<SiteSettings>) => {
+    const newSettings = await prepareSettings(input, uploadPublicImage);
     await sendServerlessMutation('update-settings', newSettings);
+    setSettings(prev => ({ ...prev, ...newSettings }));
+  };
+
+  const saveDivision = async (slug: string, input: DivisionDetail) => {
+    const updated = await prepareDivision(input, uploadPublicImage);
+    await sendServerlessMutation('update-division', { slug, data: updated });
+    setDivisions(prev => prev.map(d => d.slug === slug ? updated : d));
   };
 
   const updateDivisionInfo = async (slug: string, info: { name: string; shortName: string; about: string }) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const updated = { ...target, name: info.name.trim(), shortName: info.shortName.trim(), about: info.about.trim() };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const updateLeader = async (slug: string, leader: Member) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const updated = { ...target, leader };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const updateCoLeader = async (slug: string, coLeader?: Member) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const updated = { ...target, coLeader };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const addMember = async (slug: string, member: Member) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const updated = { ...target, members: [...target.members, member] };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const updateMember = async (slug: string, index: number, member: Member) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const newMembers = [...target.members];
     newMembers[index] = member;
     const updated = { ...target, members: newMembers };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const deleteMember = async (slug: string, index: number) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const newMembers = target.members.filter((_, i) => i !== index);
     const updated = { ...target, members: newMembers };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const addProgram = async (slug: string, program: DivisionProker) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const updated = { ...target, programs: [...target.programs, program] };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const updateProgram = async (slug: string, index: number, program: DivisionProker) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const newPrograms = [...target.programs];
     newPrograms[index] = program;
     const updated = { ...target, programs: newPrograms };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const deleteProgram = async (slug: string, index: number) => {
     const target = divisions.find((d) => d.slug === slug);
-    if (!target) return;
+    if (!target) throw new Error('Divisi tidak ditemukan.');
     const newPrograms = target.programs.filter((_, i) => i !== index);
     const updated = { ...target, programs: newPrograms };
-    setDivisions((prev) => enforceDivisionOrder(prev.map((d) => (d.slug === slug ? updated : d))));
-    await sendServerlessMutation('update-division', { slug, data: updated });
+    await saveDivision(slug, updated);
   };
 
   const saveAnnouncement = async (item: Partial<Announcement>) => {
-    await sendServerlessMutation('save-announcement', item);
+    const payload = item.is_published && item.poster_url
+      ? { ...item, poster_url: await uploadPublicImage(item.poster_url) } : item;
+    await sendServerlessMutation('save-announcement', payload);
     await fetchAllData();
   };
 
@@ -325,7 +270,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const saveCompetition = async (item: Partial<Competition>) => {
-    await sendServerlessMutation('save-competition', item);
+    const payload = item.poster_url
+      ? { ...item, poster_url: await uploadPublicImage(item.poster_url) } : item;
+    await sendServerlessMutation('save-competition', payload);
     await fetchAllData();
   };
 
@@ -335,7 +282,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const saveBlog = async (item: Partial<BlogPost>) => {
-    await sendServerlessMutation('save-blog', item);
+    const payload = item.is_published && item.cover_url
+      ? { ...item, cover_url: await uploadPublicImage(item.cover_url) } : item;
+    await sendServerlessMutation('save-blog', payload);
     await fetchAllData();
   };
 
@@ -355,7 +304,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         isDarkMode,
         toggleTheme,
-        isAdmin,
+        isAdmin, checkingSession, loadError,
         adminUsername,
         login,
         logout,
@@ -378,6 +327,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteBlog,
       }}
     >
+      {loadError && (!adminRoute || isAdmin) && <div role="alert" className="fixed inset-x-0 bottom-0 z-[9999] bg-red-900 p-3 text-center text-white">
+        Data gagal dimuat. <button className="underline" onClick={() => void fetchAllData()}>Coba lagi</button>
+      </div>}
       {children}
     </DataContext.Provider>
   );
