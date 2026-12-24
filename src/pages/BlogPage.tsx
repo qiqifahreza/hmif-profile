@@ -64,7 +64,7 @@ export const BlogPage: React.FC = () => {
           ))}
         </div>
       ) : paginated.length === 0 ? (
-        <div className="p-16 text-center liquid-glass rounded-3xl border border-slate-300 dark:border-secondary/20 text-slate-600 dark:text-[#bebeca]/70 text-sm space-y-3">
+        <div className="px-5 py-10 sm:p-16 text-center liquid-glass rounded-3xl border border-slate-300 dark:border-secondary/20 text-slate-600 dark:text-[#bebeca]/70 text-sm space-y-3">
           <p>{searchQuery ? `Tidak ada artikel dengan kata kunci "${searchQuery}".` : 'Belum ada artikel yang dipublikasikan.'}</p>
           {searchQuery && (
             <button

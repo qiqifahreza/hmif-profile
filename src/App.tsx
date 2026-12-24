@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { DataProvider } from './context/DataContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
-import { WelcomeScreen } from './components/WelcomeScreen';
+
 import { ScrollToTop } from './components/ScrollToTop';
 import { BackToTop } from './components/BackToTop';
 
@@ -23,7 +23,7 @@ import { DivisionPage } from './pages/DivisionPage';
 import { AdminLogin } from './pages/admin/AdminLogin';
 const AdminDashboard = React.lazy(async () => ({ default: (await import('./pages/admin/AdminDashboard')).AdminDashboard }));
 
-import Topography from './components/Topography';
+
 import { useData } from './context/DataContext';
 
 // Komponen Pembungkus Halaman Publik dengan Animasi Fade-Down Otomatis
@@ -34,7 +34,7 @@ const PublicLayout: React.FC = () => {
     <>
     <ScrollToTop />
     <BackToTop />
-      <WelcomeScreen />
+
       <Navbar />
       
 
@@ -77,35 +77,17 @@ const AppContent: React.FC = () => {
     <div className="min-h-screen flex flex-col justify-between transition-colors duration-400 relative overflow-x-hidden">
       
       {!isAdminPage && <>
-      {/* 1. Ambient Liquid Blobs di Bagian Atas */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        <div className="absolute top-[-10%] left-[20%] w-[550px] h-[550px] rounded-full bg-primary/25 blur-[140px] animate-liquid" />
-        <div className="absolute top-[40%] right-[-10%] w-[600px] h-[600px] rounded-full bg-secondary/15 blur-[150px] animate-liquid" style={{ animationDelay: '-5s' }} />
-      </div>
-
-      {/* 2. BACKGROUND TOPOGRAPHY (FIXED - TIDAK IKUT TERSCROLL) */}
-      <div
-        className="fixed inset-0 pointer-events-none overflow-hidden z-0"
-        style={{
-          maskImage: 'linear-gradient(to bottom, transparent 0%, transparent 22%, rgba(0,0,0,0.3) 38%, rgba(0,0,0,0.85) 55%, black 72%, black 100%)',
-          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, transparent 22%, rgba(0,0,0,0.3) 38%, rgba(0,0,0,0.85) 55%, black 72%, black 100%)',
-        }}
-      >
-        <Topography
-          color={settings.topography_color || (isDarkMode ? '#bebeca' : '#3c3c44')}
-          opacity={settings.topography_opacity ?? 0.45}
-          lightMode={!isDarkMode}
-          lineCount={26}
-          lineWidth={1.1}
-          speed={0.18}
-          tilt={30}
-          elevation={1.2}
-          mouseInteraction={true} // Tetap interaktif merespons gerakan mouse
-          className="w-full h-full"
-        />
-
-        {/* Gradasi Lembut Penutup Atas agar Area Header Tetap Bersih */}
-        <div className="absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-[var(--theme-bg)] via-[var(--theme-bg)]/80 to-transparent pointer-events-none" />
+      <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden"
+        style={{ background: 'radial-gradient(ellipse at 32% 0%, color-mix(in srgb, var(--color-primary) 14%, transparent), transparent 65%)' }}>
+        <svg viewBox="0 0 1440 900" preserveAspectRatio="none" className="w-full h-full"
+          fill="none" stroke={settings.topography_color || (isDarkMode ? '#bebeca' : '#3c3c44')}
+          style={{ opacity: settings.topography_opacity ?? 0.45, maskImage: 'linear-gradient(transparent 20%, black)' }}>
+          {Array.from({ length: 36 }, (_, i) => (
+            <path key={i} strokeOpacity=".45" vectorEffect="non-scaling-stroke"
+              transform={`translate(0 ${i * 24})`}
+              d={`M-10 320 C350 ${40 + i * 5} 530 ${620 - i * 8} 880 300 S1260 ${180 + i * 6} 1450 70`} />
+          ))}
+        </svg>
       </div>
 
       </>}

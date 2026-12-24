@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
 import { Calendar, ArrowRight, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { SpotlightCard } from '../components/SpotlightCard';
@@ -113,7 +112,7 @@ const allPrograms = useMemo(() => {
           ))}
         </div>
       ) : paginated.length === 0 ? (
-        <div className="p-16 text-center liquid-glass rounded-3xl border border-slate-300 dark:border-secondary/20 text-slate-600 dark:text-[#bebeca]/70 text-sm space-y-3">
+        <div className="px-5 py-10 sm:p-16 text-center liquid-glass rounded-3xl border border-slate-300 dark:border-secondary/20 text-slate-600 dark:text-[#bebeca]/70 text-sm space-y-3">
           <p>Tidak ada program kerja yang sesuai dengan pencarian &quot;{searchQuery}&quot;.</p>
           {searchQuery && (
             <button
@@ -148,22 +147,17 @@ const allPrograms = useMemo(() => {
                 </p>
               </div>
 
-              <div className="pt-4 border-t border-slate-200 dark:border-secondary/15 flex items-center justify-between text-xs">
+              <div className="pt-4 border-t border-slate-200 dark:border-secondary/15 flex flex-wrap gap-3 items-center justify-between text-xs">
                 <div className="flex items-center gap-1.5 text-slate-500 dark:text-[#bebeca]/80 font-mono">
                   <Calendar size={14} />
                   <span>{p.period || 'Coming Soon'}</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {p.status === 'Selesai' && (
-                    <Link
-                      to="/dokumentasi"
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                      title="Lihat foto dokumentasi kegiatan"
-                    >
-                      Foto 📸
-                    </Link>
+                  {!!p.documentation?.photoUrls?.length && (
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {p.documentation.photoUrls.length} foto
+                    </span>
                   )}
 
                   <span className="text-slate-900 dark:text-secondary font-semibold flex items-center gap-1 group-hover:text-blue-600 dark:group-hover:text-white">

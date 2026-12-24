@@ -178,7 +178,7 @@ html.dark {
 }
 
 .animate-fade-down {
-  animation: fade-down 0.5s cubic-bezier(0.1, 3, 0.5, 1) both;
+  animation: fade-down 0.25s ease-out backwards;
 }
 
 /* Variasi jeda bertahap (Staggered Delay) jika diperlukan */
@@ -339,4 +339,7 @@ html.dark {
 
 .rotate-y-180 {
   transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-down { animation: none; }
 }
