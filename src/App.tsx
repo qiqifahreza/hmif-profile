@@ -1,3 +1,4 @@
+import { PageMeta } from './components/PageMeta';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { DataProvider } from './context/DataContext';
@@ -33,13 +34,15 @@ const PublicLayout: React.FC = () => {
   return (
     <>
     <ScrollToTop />
+    <PageMeta />
     <BackToTop />
 
+      <a href="#konten" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:text-black focus:p-3">Langsung ke konten</a>
       <Navbar />
       
 
       {/* key={location.pathname} memicu animasi fade-down setiap kali rute berpindah */}
-      <main key={location.pathname} className="grow pt-16 animate-fade-down">
+      <main id="konten" tabIndex={-1} key={location.pathname} className="grow pt-16 animate-fade-down">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/tentang" element={<AboutPage />} />

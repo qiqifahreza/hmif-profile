@@ -1,6 +1,7 @@
+import { PhotoDialog } from '../components/PhotoDialog';
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Clock, CheckCircle2, AlertCircle, X, ExternalLink, ImageIcon } from 'lucide-react';
+import { Calendar, Clock, CheckCircle2, AlertCircle, ExternalLink, ImageIcon } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { SearchBar } from '../components/SearchBar';
@@ -182,7 +183,7 @@ export const DocumentationPage: React.FC = () => {
                       </span>
                       <div className="grid grid-cols-3 gap-2.5">
                         {p.documentation!.photoUrls.map((url, i) => (
-                          <div
+                          <button type="button" aria-label={`Perbesar foto ${i + 1} kegiatan ${p.title}`}
                             key={i}
                             onClick={() => setLightboxImg(url)}
                             className="relative h-24 rounded-xl overflow-hidden border border-slate-300 dark:border-secondary/20 cursor-pointer group/img"
@@ -193,10 +194,10 @@ export const DocumentationPage: React.FC = () => {
                               alt=""
                               className="w-full h-full object-cover group-hover/img:scale-110 transition-transform duration-300"
                             />
-                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center text-white">
+                            <span className="absolute inset-0 bg-black/30 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center text-white">
                               <ExternalLink size={14} />
-                            </div>
-                          </div>
+                            </span>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -236,26 +237,7 @@ export const DocumentationPage: React.FC = () => {
       {/* Pagination */}
       <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
 
-      {/* MODAL LIGHTBOX FULLSCREEN UNTUK ZOOM FOTO */}
-      {lightboxImg && (
-        <div
-          onClick={() => setLightboxImg(null)}
-          className="fixed inset-0 bg-black/85 backdrop-blur-md z-[120] flex items-center justify-center p-4 cursor-pointer animate-fade-down"
-        >
-          <div className="relative max-w-4xl max-h-[85vh] overflow-hidden rounded-2xl shadow-2xl">
-            <img src={lightboxImg} alt="Preview Dokumentasi" className="w-full h-full object-contain" />
-            <button
-              type="button"
-              onClick={() => setLightboxImg(null)}
-              className="absolute top-3 right-3 p-2 bg-black/70 hover:bg-black text-white rounded-full transition-transform hover:scale-110"
-              title="Tutup"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-      )}
-
+      {lightboxImg && <PhotoDialog src={lightboxImg} onClose={() => setLightboxImg(null)} />}
     </div>
   );
 };

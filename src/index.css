@@ -343,3 +343,12 @@ html.dark {
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-down { animation: none; }
 }
+
+:where(a,button,input,textarea,select,[tabindex]):focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
+.dark :where(a,button,input,textarea,select,[tabindex]):focus-visible {
+  outline-color: #93c5fd;
+}
+#konten { scroll-margin-top: 4rem; }

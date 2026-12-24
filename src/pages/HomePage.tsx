@@ -5,7 +5,7 @@ import { ArrowRight, Bell, Calendar, Sparkles, BookOpen, Layers, CheckCircle2, U
 import { useData } from '../context/DataContext';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { HeroTerminal } from '../components/HeroTerminal';
-import CircularGallery from '../components/CircularGallery';
+const CircularGallery = React.lazy(() => import('../components/CircularGallery'));
 import { getEffectiveProkerStatus } from '../utils/prokerStatus';
 import { EventCalendarSection } from '../components/EventCalendarSection';
 
@@ -76,6 +76,7 @@ export const HomePage: React.FC = () => {
               <HeroPhoto item={settings.hero_gallery[0]} />
             ) : settings.hero_gallery && settings.hero_gallery.length > 0 ? (
               <div className="h-[340px] sm:h-[420px] lg:h-[480px] w-full relative overflow-hidden">
+                <React.Suspense fallback={<HeroPhoto item={settings.hero_gallery[0]} />}>
                 <CircularGallery
                   items={settings.hero_gallery}
                   bend={0}                    // Flat (lurus)
@@ -91,6 +92,7 @@ export const HomePage: React.FC = () => {
                   scrollSpeed={1.8}
                   textColor={isDarkMode ? '#ffffff' : '#0f172a'} // Teks informasi adaptif Light/Dark
                 />
+                </React.Suspense>
               </div>
             ) : (
               <HeroTerminal />
