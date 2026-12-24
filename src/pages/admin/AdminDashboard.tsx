@@ -85,7 +85,7 @@ export const AdminDashboard: React.FC = () => {
 
   // State Modal Konfirmasi Hapus
   const [deleteTarget, setDeleteTarget] = useState<{
-    type: 'program' | 'member';
+    type: 'program' | 'member' | 'documentation';
     slug: string;
     index: number;
     title: string;
@@ -1154,7 +1154,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   {adminSearch ? `Tidak ada proker dengan kata kunci "${adminSearch}".` : 'Belum ada program kerja di divisi ini.'}
                 </div>
               ) : (
-                <div className="grid md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {paginatedPrograms.map(({ program: p, index: idx }) => (
                     <div key={idx} className="liquid-glass p-6 rounded-2xl border border-slate-300 dark:border-[#3c3c44] space-y-3">
                       <div className="flex justify-between items-start">
@@ -1238,9 +1238,9 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   </p>
                 </div>
               ) : (
-                <div className="grid md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {paginatedDocs.map(({ program: p, index: idx }) => (
-                    <div key={idx} className="liquid-glass p-6 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex flex-col justify-between">
+                    <div key={idx} className="liquid-glass min-w-0 break-words p-6 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex flex-col justify-between">
                       <div>
                         <div className="flex justify-between items-start mb-2">
                           <div>
@@ -1279,7 +1279,8 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeleteTarget({ type: 'program', slug: selectedDivSlug, index: idx, title: p.title })}
+                          disabled={!p.documentation}
+                          onClick={() => setDeleteTarget({ type: 'documentation', slug: selectedDivSlug, index: idx, title: p.title })}
                           className="p-2 border border-slate-300 dark:border-[#3c3c44] hover:bg-red-500/10 text-red-500 rounded-xl transition-colors cursor-pointer"
                           title="Hapus Dokumentasi"
                         >
@@ -1372,7 +1373,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   {adminSearch ? `Tidak ada kompetisi dengan kata kunci "${adminSearch}".` : 'Belum ada data kompetisi.'}
                 </div>
               ) : (
-                <div className="grid md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {paginatedComp.map((c) => (
                     <div key={c.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex gap-3 justify-between items-start">
                       <div className="min-w-0">
@@ -2006,7 +2007,9 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
             
             <p className="text-xs text-slate-600 dark:text-[#bebeca]/80 leading-relaxed">
               Apakah Anda yakin ingin menghapus <strong className="text-slate-950 dark:text-white">&ldquo;{deleteTarget.title}&rdquo;</strong>?
-              <br />Tindakan ini akan menghapus data dari Supabase.
+              <br />{deleteTarget.type === 'documentation'
+                ? 'Hanya dokumentasi yang dilepas. Program kerja dan berkas di Storage tetap tersimpan.'
+                : 'Tindakan ini akan menghapus data dari Supabase.'}
             </p>
 
             <div className="flex gap-2 justify-center pt-2">
@@ -2020,7 +2023,15 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               <button
                 type="button"
                 onClick={() => runAction(async () => {
-                  if (deleteTarget.type === 'program') {
+                  if (deleteTarget.type === 'documentation') {
+                    const program = currentDiv.programs[deleteTarget.index];
+                    if (currentDiv.slug !== deleteTarget.slug || program?.title !== deleteTarget.title || !program.documentation) {
+                      throw new Error('Data berubah. Silakan buka ulang dokumentasi.');
+                    }
+                    const updated = { ...program };
+                    delete updated.documentation;
+                    await updateProgram(deleteTarget.slug, deleteTarget.index, updated);
+                  } else if (deleteTarget.type === 'program') {
                     await deleteProgram(deleteTarget.slug, deleteTarget.index);
                   } else {
                     await deleteMember(deleteTarget.slug, deleteTarget.index);
