@@ -11,7 +11,7 @@ const MemberAvatar: React.FC<{ member: Member; isLeader: boolean }> = ({ member,
   const [hasError, setHasError] = useState(false);
 
   return (
-    <div className="relative mb-4 group/avatar">
+    <div className="relative w-fit mx-auto mb-4 group/avatar">
       <div
         className={`w-24 h-24 rounded-full overflow-hidden flex items-center justify-center transition-all duration-500 ${
           isLeader
@@ -67,13 +67,13 @@ export const DivisionPage: React.FC = () => {
     >
       <MemberAvatar member={member} isLeader={isLeader} />
       <h4 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white mb-1 leading-snug">{member.name}</h4>
-      <div className="flex items-center gap-1.5 mb-3">
+      <div className="flex items-center justify-center gap-1.5 mb-3">
         <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-primary/40 text-slate-800 dark:text-secondary border border-slate-300 dark:border-secondary/25">
           {member.role}
         </span>
       </div>
       {member.nim && (
-        <span className="text-[11px] font-mono text-slate-600 dark:text-[#bebeca]/80 px-2.5 py-1 rounded-md border border-slate-300 dark:border-secondary/20 bg-slate-100 dark:bg-[#121215]/80">
+        <span className="self-center text-[11px] font-mono text-slate-600 dark:text-[#bebeca]/80 px-2.5 py-1 rounded-md border border-slate-300 dark:border-secondary/20 bg-slate-100 dark:bg-[#121215]/80">
           NIM: {member.nim}
         </span>
       )}

@@ -18,7 +18,10 @@ export const Navbar: React.FC = () => {
     { name: 'Blog', href: '/blog' },
   ];
 
-  const isActive = (path: string) => location.pathname === path;
+  const themeLabel = isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap';
+  const isActive = (path: string) => location.pathname === path ||
+    (path === '/tentang' && location.pathname.startsWith('/divisi/')) ||
+    (path === '/proker' && location.pathname.startsWith('/proker/'));
 
   return (
     <nav
@@ -31,7 +34,7 @@ export const Navbar: React.FC = () => {
       <div className="w-full px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20">
         <div className="flex items-center justify-between h-16">
           {/* Logo & Nama Organisasi */}
-          <Link to="/" className="flex items-center space-x-3 group">
+          <Link onClick={() => setIsOpen(false)} to="/" className="flex items-center space-x-3 group">
             <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/20 border flex items-center justify-center p-0.5 shadow-sm">
               {settings.logo_url ? (
                 <img src={settings.logo_url} alt="Logo" className="w-full h-full object-contain rounded-full" />
@@ -65,7 +68,7 @@ export const Navbar: React.FC = () => {
             <button
               onClick={toggleTheme}
               className="ml-3 p-2 rounded-xl bg-primary/10 hover:bg-primary/20 transition-colors"
-              aria-label="Toggle Theme"
+              aria-label={themeLabel}
             >
               {isDarkMode ? <Sun size={16} className="text-amber-300" /> : <Moon size={16} className="text-slate-700" />}
             </button>
@@ -73,10 +76,10 @@ export const Navbar: React.FC = () => {
 
           {/* Tombol Mobile */}
           <div className="flex items-center gap-2 lg:hidden">
-            <button onClick={toggleTheme} className="p-2 rounded-xl bg-primary/10">
+            <button aria-label={themeLabel} onClick={toggleTheme} className="p-3 rounded-xl bg-primary/10">
               {isDarkMode ? <Sun size={16} className="text-amber-300" /> : <Moon size={16} className="text-slate-700" />}
             </button>
-            <button onClick={() => setIsOpen(!isOpen)} className="p-2 opacity-80 hover:opacity-100">
+            <button aria-expanded={isOpen} aria-label={isOpen ? 'Tutup menu' : 'Buka menu'} onClick={() => setIsOpen(!isOpen)} className="p-3 opacity-80 hover:opacity-100">
               {isOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
@@ -85,7 +88,7 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Drawer */}
       {isOpen && (
-        <div className="lg:hidden glass-effect border-b px-4 pt-2 pb-5 space-y-1">
+        <div className="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto glass-effect border-b px-4 pt-2 pb-5 space-y-1">
           {navLinks.map((link) => (
             <Link
               key={link.name}
