@@ -72,7 +72,7 @@ export const AdminLogin: React.FC = () => {
             <div className="relative">
               <input
                 type="text"
-                autoComplete="off"
+                autoComplete="username"
                 placeholder="Masukkan username..."
                 value={username}
                 onChange={(e) => {
@@ -90,10 +90,9 @@ export const AdminLogin: React.FC = () => {
               Password
             </label>
             <div className="relative">
-              {/* INPUT TYPE TEXT DENGAN MASKING AGAR GOOGLE CHROME TIDAK MENCEGAT */}
               <input
-                type="text"
-                autoComplete="off"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 placeholder="Masukkan password..."
                 value={password}
                 onChange={(e) => {
@@ -109,6 +108,7 @@ export const AdminLogin: React.FC = () => {
               {/* Tombol Lihat/Sembunyikan Password */}
               <button
                 type="button"
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3.5 top-3.5 text-[#bebeca]/50 hover:text-white"
               >

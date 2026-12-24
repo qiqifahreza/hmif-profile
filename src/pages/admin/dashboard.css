@@ -1,0 +1,64 @@
+.cms {
+  --panel: #fff;
+  --line: #dbe1e9;
+  --ink: #182132;
+  --muted: #526176;
+  --field: #f7f9fc;
+  background: #f1f4f8;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.dark .cms {
+  --panel: #1b1b21;
+  --line: #393941;
+  --ink: #f4f4f7;
+  --muted: #b9bac8;
+  --field: #141419;
+  background: #111115;
+  color-scheme: dark;
+}
+.cms :is(button, input, textarea, select) { min-width: 0; }
+.cms button { cursor: pointer; }
+.cms button:disabled { opacity: .58; cursor: wait; }
+.cms :is(button, input, textarea, select, a):focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+.cms aside button { min-height: 36px; font-size: 13px; }
+.cms aside button[title] { min-height: 32px; }
+.cms main .liquid-glass, .cms .cms-modal > .liquid-glass {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 14px #0000000a;
+  backdrop-filter: none;
+}
+.cms .cms-modal > div {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cms .cms-modal :is(h3, label, button.text-white:not(.bg-red-600)) { color: var(--ink); }
+.cms .cms-modal label:has(input[type=file]) { background: var(--field); border-color: var(--line); }
+.cms .cms-modal :is(input:not([type=checkbox]),textarea,select) {
+  color: var(--ink);
+  background: var(--field);
+  border-color: var(--line);
+}
+.cms .cms-modal button[type=submit], .cms .cms-modal .cms-primary {
+  color: var(--panel);
+  background: var(--ink);
+}
+.cms .cms-modal button:not([type=submit]):not(.cms-primary) { border-color: var(--line); }
+.cms .cms-modal .cms-preview { color: var(--muted); }
+.cms :is(input,textarea,select,label,button).text-xs { font-size: 13px; }
+.cms main :is(input,textarea,select):not([type=color]) { max-width: 100%; }
+.cms main .cms-actions { display:flex; gap:6px; flex-shrink:0; }
+.cms main .cms-actions button { min-width: 36px; min-height: 36px; display:grid; place-items:center; }
+@media (max-width: 639px) {
+  .cms main .liquid-glass { padding: 16px; border-radius: 18px; }
+  .cms main form > .rounded-2xl { padding: 14px; }
+  .cms .cms-modal > div { padding: 18px; border-radius: 18px; }
+  .cms :is(input,textarea,select):not([type=checkbox]) { font-size: 16px; }
+  .cms main .cms-actions button { min-width: 40px; min-height: 40px; }
+  .cms .cms-modal button { min-height: 40px; }
+}

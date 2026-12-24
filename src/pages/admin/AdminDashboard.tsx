@@ -1,3 +1,4 @@
+import './dashboard.css';
 import { getEffectiveProkerStatus } from '../../utils/prokerStatus';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, Navigate } from 'react-router-dom';
@@ -10,14 +11,6 @@ import { useData } from '../../context/DataContext';
 import type { Member, DivisionProker, ProkerStatus, Announcement, Competition, BlogPost, SiteSettings } from '../../types';
 import { SearchBar } from '../../components/SearchBar';
 import { Pagination } from '../../components/Pagination';
-
-async function runAction(action: () => Promise<void>) {
-  try {
-    await action();
-  } catch (error) {
-    alert(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.');
-  }
-}
 
 export const AdminDashboard: React.FC = () => {
   const { 
@@ -34,7 +27,14 @@ export const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
 
   // State Buka/Tutup Sidebar Panel
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => window.innerWidth >= 1024);
+  const mainRef = React.useRef<HTMLElement>(null);
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsSidebarOpen(wide.matches);
+    wide.addEventListener('change', sync);
+    return () => wide.removeEventListener('change', sync);
+  }, []);
 
   // Tab Menu Superpanel
   type TabType = 'settings' | 'divisions' | 'programs' | 'documentation' | 'announcements' | 'competitions' | 'blogs';
@@ -42,6 +42,12 @@ export const AdminDashboard: React.FC = () => {
 
   // Divisipanel Selection
   const [selectedDivSlug, setSelectedDivSlug] = useState<string>(divisions[0]?.slug || 'kahim-wakahim');
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+    setAdminSearch('');
+    setAdminPage(1);
+  }, [activeTab, selectedDivSlug]);
 
   // Form Pengaturan Situs & Warna
   const [siteForm, setSiteForm] = useState<SiteSettings>(settings);
@@ -87,13 +93,13 @@ export const AdminDashboard: React.FC = () => {
   const [tempDocPhotoUrl, setTempDocPhotoUrl] = useState('');
 
   const [showAnnModal, setShowAnnModal] = useState(false);
-  const [annForm, setAnnForm] = useState<Partial<Announcement>>({ title: '', content: '', poster_url: '', is_published: true });
+  const [annForm, setAnnForm] = useState<Partial<Announcement>>({ title: '', content: '', poster_url: '', is_published: false });
 
   const [showCompModal, setShowCompModal] = useState(false);
   const [compForm, setCompForm] = useState<Partial<Competition>>({ title: '', organizer: '', deadline: '', registration_link: '', poster_url: '', status: 'Dibuka' });
 
   const [showBlogModal, setShowBlogModal] = useState(false);
-  const [blogForm, setBlogForm] = useState<Partial<BlogPost>>({ title: '', excerpt: '', content: '', author: 'Admin HMIF', cover_url: '', tags: ['Informatika'], is_published: true });
+  const [blogForm, setBlogForm] = useState<Partial<BlogPost>>({ title: '', excerpt: '', content: '', author: 'Admin HMIF', cover_url: '', tags: ['Informatika'], is_published: false });
 
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [newUsername, setNewUsername] = useState(adminUsername);
@@ -109,6 +115,21 @@ export const AdminDashboard: React.FC = () => {
   // State Status Loading Upload & Simpan + Toast Notifikasi
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const actionPending = React.useRef(false);
+  const runAction = async (action: () => Promise<void>) => {
+    if (actionPending.current || isSaving || isUploadingFile) return;
+    actionPending.current = true;
+    setIsSaving(true);
+    try {
+      await action();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.');
+    } finally {
+      actionPending.current = false;
+      setIsSaving(false);
+    }
+  };
+
   const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -230,6 +251,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
 
   const handleSaveDocumentation = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving || isUploadingFile) return;
     if (!docForm.title.trim()) {
       showToast('Nama kegiatan wajib diisi!', 'error');
       return;
@@ -359,7 +381,10 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
   const paginatedBlogs = filteredBlogs.slice((adminPage - 1) * adminItemsPerPage, adminPage * adminItemsPerPage);
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-100 dark:bg-[#121215] text-slate-800 dark:text-[#bebeca] transition-colors duration-300">
+    <div className="cms h-dvh flex overflow-hidden"
+      aria-busy={isSaving || isUploadingFile}
+      onSubmitCapture={event => event.preventDefault()}>
+      {isSaving && <div role="status" className="fixed inset-x-0 top-0 z-[210] bg-slate-900 py-2 text-center text-sm text-white">Memproses…</div>}
       
       {/* BACKDROP GELAP SAAT SIDEBAR DIBUKA DI HP */}
       {isSidebarOpen && (
@@ -375,10 +400,10 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
       {/* ========================================================
           SIDEBAR KIRI: STRUKTUR TREE ACCORDION NAVIGASI
          ======================================================== */}
-      <aside
-        className={`fixed lg:static top-0 left-0 z-50 h-full min-h-screen border-r border-slate-200 dark:border-[#3c3c44] bg-white dark:bg-[#16161b] flex flex-col justify-between shrink-0 transition-all duration-300 ease-in-out ${
+      <aside inert={!isSidebarOpen} id="cms-menu"
+        className={`fixed lg:static top-0 left-0 z-50 h-dvh overflow-y-auto overscroll-contain gap-6 border-r border-slate-200 dark:border-[#3c3c44] bg-white dark:bg-[#16161b] flex flex-col justify-between shrink-0 transition-all duration-300 ease-in-out ${
           isSidebarOpen
-            ? 'w-72 p-5 translate-x-0 opacity-100 shadow-2xl lg:shadow-none'
+            ? 'w-72 max-w-[90vw] p-5 translate-x-0 opacity-100 shadow-2xl lg:shadow-none'
             : '-translate-x-full lg:translate-x-0 lg:w-0 lg:p-0 lg:border-none lg:overflow-hidden opacity-0 pointer-events-none'
         }`}
       >
@@ -633,10 +658,10 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
         </div>
 
         {/* Footer Sidebar: Ganti Akun & Logout */}
-        <div className="pt-4 border-t border-slate-200 dark:border-[#3c3c44] flex items-center justify-between gap-2">
+        <div className="shrink-0 pt-4 border-t border-slate-200 dark:border-[#3c3c44] flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setShowAccountModal(true)}
+            onClick={() => { setNewUsername(adminUsername); setNewPassword(''); setShowAccountModal(true); }}
             className="flex-1 py-2 px-2.5 rounded-xl border border-slate-300 dark:border-[#3c3c44] hover:border-slate-500 dark:hover:border-[#bebeca] text-[11px] font-semibold text-slate-700 dark:text-[#bebeca] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <KeyRound size={13} /> Akun
@@ -654,13 +679,14 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
       {/* ========================================================
           KONTEN UTAMA KANAN (DENGAN TOMBOL HAMBURGER DI ATASNYA)
          ======================================================== */}
-      <main className="flex-1 p-6 lg:p-10 max-h-screen overflow-y-auto bg-slate-100/70 dark:bg-transparent">
+      <main ref={mainRef} className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 h-dvh overflow-y-auto">
         <div className="max-w-5xl mx-auto space-y-6">
 
           {/* BARIS TOMBOL HAMBURGER TOGGLE PANEL */}
           <div className="flex items-center justify-between pb-4 border-b border-slate-300/80 dark:border-[#3c3c44]">
             <button
               type="button"
+              aria-expanded={isSidebarOpen} aria-controls="cms-menu"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className="p-2.5 rounded-xl border border-slate-300 dark:border-[#3c3c44] bg-white dark:bg-[#16161b] hover:bg-slate-100 dark:hover:bg-[#232329] text-slate-800 dark:text-white shadow-sm transition-all cursor-pointer flex items-center justify-center shrink-0"
               title={isSidebarOpen ? "Tutup Panel" : "Buka Panel"}
@@ -677,7 +703,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           {/* TAB 1: PENGATURAN TEKS, WARNA, LOGO, DAN MISI */}
           {activeTab === 'settings' && (
             <div className="liquid-glass rounded-3xl p-6 lg:p-8 border border-slate-200 dark:border-[#3c3c44] shadow-sm dark:shadow-2xl space-y-6">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Kustomisasi Tampilan &amp; Konten Website</h2>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Tampilan dan konten situs</h2>
               
               <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await updateSettings(siteForm); alert('Pengaturan tersimpan ke Supabase!'); })} className="space-y-6">
                 
@@ -705,29 +731,27 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                 </div>
                 {/* 3. KELOLA GAMBAR GALERI 3D HERO (CIRCULAR GALLERY) */}
                 <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#3c3c44] bg-white/70 dark:bg-[#16161b] space-y-4">
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center gap-3">
                     <div>
-                      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-800 dark:text-white">Galeri 3D Circular Hero (Slider Kanan)</h3>
-                      <p className="text-[11px] text-slate-500 dark:text-[#bebeca]/60">Kelola foto-foto 3D melengkung yang tampil di samping judul beranda.</p>
+                      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-800 dark:text-white">Galeri beranda</h3>
+                      <p className="text-[11px] text-slate-500 dark:text-[#bebeca]/60">Foto di samping judul utama. Gunakan rasio 16:9.</p>
                     </div>
-                    <span className="text-xs font-mono font-bold text-slate-700 dark:text-[#bebeca]">Total: {siteForm.hero_gallery?.length || 0}</span>
+                    <span className="shrink-0 text-xs font-mono font-bold text-slate-700 dark:text-[#bebeca]">Total: {siteForm.hero_gallery?.length || 0}</span>
                   </div>
 
                   {/* List Foto Galeri */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {/* DAFTAR FOTO DI ADMIN DASHBOARD */}
                   {!siteForm.hero_gallery || siteForm.hero_gallery.length === 0 ? (
                     <div className="p-6 text-center border border-dashed border-slate-300 dark:border-[#3c3c44] rounded-xl text-xs text-slate-500 dark:text-[#bebeca]/60">
                       Galeri hero saat ini kosong. Gunakan formulir di bawah untuk menambahkan foto kegiatan pertama Anda.
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                       {siteForm.hero_gallery.map((gItem, gIdx) => (
                         <div key={gIdx} className="relative rounded-xl overflow-hidden border border-slate-300 dark:border-[#3c3c44] bg-black/20 group">
-                          <img src={gItem.image} alt={gItem.text} className="w-full h-24 object-cover" />
-                          <div className="p-1.5 bg-black/70 text-white text-[10px] truncate">
+                          <img src={gItem.image} alt={gItem.text} className="w-full aspect-video object-cover" />
+                          <div className="p-3 bg-slate-950 text-white text-sm">
                             <p className="font-bold truncate">{gItem.text || 'Tanpa Judul'}</p>
-                            <p className="opacity-75 truncate">{gItem.description || '-'}</p>
+                            <p className="opacity-75 text-xs line-clamp-2">{gItem.description || '-'}</p>
                           </div>
                           <button
                             type="button"
@@ -735,7 +759,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                               const updated = siteForm.hero_gallery?.filter((_, i) => i !== gIdx) || [];
                               setSiteForm({ ...siteForm, hero_gallery: updated });
                             }}
-                            className="absolute top-1 right-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded-full transition-transform hover:scale-110 cursor-pointer shadow-md"
+                            className="absolute top-2 right-2 p-2 bg-red-600 hover:bg-red-700 text-white rounded-full transition-transform hover:scale-110 cursor-pointer shadow-md"
                             title="Hapus foto ini"
                           >
                             <X size={12} />
@@ -744,11 +768,10 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                       ))}
                     </div>
                   )}
-                  </div>
-{/* Form Tambah Foto Baru ke Galeri 16:9 */}
+                  {/* Tambah foto galeri */}
                   <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-[#3c3c44] bg-slate-50 dark:bg-[#121215] space-y-3">
                     <span className="text-[11px] font-bold text-slate-700 dark:text-white block">
-                      + Tambah Foto &amp; Informasi (Muncul Saat Kartu Dibalik)
+                      Tambah foto dan keterangan
                     </span>
                     
                     <div className="grid sm:grid-cols-2 gap-2.5">
@@ -788,8 +811,8 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                       </label>
                       <input
                         type="text"
-                        placeholder="Atau paste link URL foto..."
-                        value={newGalItem.image}
+                        placeholder={newGalItem.image.startsWith('data:') ? 'Foto siap ditambahkan' : 'Atau tempel URL foto'}
+                        value={newGalItem.image.startsWith('data:') ? '' : newGalItem.image}
                         onChange={(e) => setNewGalItem({ ...newGalItem, image: e.target.value })}
                         className="flex-1 w-full border border-slate-300 dark:border-[#3c3c44] bg-white dark:bg-[#19191d] p-2.5 rounded-xl text-xs text-slate-900 dark:text-white"
                       />
@@ -889,7 +912,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                       <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, (base64) => setSiteForm({...siteForm, logo_url: base64}))} />
                     </label>
                   </div>
-                  <input type="text" placeholder="Atau masukkan tautan URL Logo (https://...)" value={siteForm.logo_url} onChange={(e) => setSiteForm({...siteForm, logo_url: e.target.value})} className="w-full border border-slate-300 dark:border-[#3c3c44] bg-white dark:bg-[#19191d] p-2.5 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none" />
+                  <input type="text" placeholder="Atau masukkan tautan URL Logo (https://...)" value={siteForm.logo_url?.startsWith('data:') ? '' : siteForm.logo_url || ''} onChange={(e) => setSiteForm({...siteForm, logo_url: e.target.value})} className="w-full border border-slate-300 dark:border-[#3c3c44] bg-white dark:bg-[#19191d] p-2.5 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none" />
                 </div>
                 {/* 3. Teks Identitas */}
                 <div className="grid sm:grid-cols-2 gap-4">
@@ -974,7 +997,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   </div>
                 </div>
 
-                <button type="submit" className="px-6 py-3 bg-slate-900 dark:bg-[#bebeca] hover:opacity-90 text-white dark:text-[#121215] font-bold rounded-xl text-xs shadow-lg cursor-pointer">
+                <button type="submit" disabled={isUploadingFile || isSaving} className="px-6 py-3 bg-slate-900 dark:bg-[#bebeca] hover:opacity-90 text-white dark:text-[#121215] font-bold rounded-xl text-xs shadow-lg cursor-pointer">
                   Simpan Semua Pengaturan
                 </button>
               </form>
@@ -1280,7 +1303,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">Kelola Pengumuman Resmi</h2>
                 <button
                   type="button"
-                  onClick={() => { setAnnForm({ title: '', content: '', poster_url: '', is_published: true }); setShowAnnModal(true); }}
+                  onClick={() => { setAnnForm({ title: '', content: '', poster_url: '', is_published: false }); setShowAnnModal(true); }}
                   className="px-4 py-2 bg-slate-900 text-white dark:bg-[#bebeca] dark:text-[#121215] text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer hover:opacity-90"
                 >
                   <Plus size={15}/> Buat Pengumuman
@@ -1301,17 +1324,17 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               ) : (
                 <div className="space-y-4">
                   {paginatedAnn.map((a) => (
-                    <div key={a.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex justify-between items-center">
-                      <div>
+                    <div key={a.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex gap-3 justify-between items-center">
+                      <div className="min-w-0">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${a.is_published ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-500'}`}>
                           {a.is_published ? 'Published' : 'Draft'}
                         </span>
                         <h4 className="font-bold text-base text-slate-900 dark:text-white mt-1">{a.title}</h4>
                         <p className="text-xs text-slate-600 dark:text-[#bebeca]/70 line-clamp-1">{a.content}</p>
                       </div>
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => { setAnnForm(a); setShowAnnModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
-                        <button type="button" onClick={() => runAction(async () => { if (confirm('Hapus pengumuman ini?')) await deleteAnnouncement(a.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
+                      <div className="cms-actions">
+                        <button aria-label={`Edit pengumuman ${a.title}`} type="button" onClick={() => { setAnnForm(a); setShowAnnModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
+                        <button aria-label={`Hapus pengumuman ${a.title}`} type="button" onClick={() => runAction(async () => { if (confirm('Hapus pengumuman ini?')) await deleteAnnouncement(a.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
                       </div>
                     </div>
                   ))}
@@ -1351,15 +1374,15 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               ) : (
                 <div className="grid md:grid-cols-2 gap-4">
                   {paginatedComp.map((c) => (
-                    <div key={c.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex justify-between items-start">
-                      <div>
+                    <div key={c.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex gap-3 justify-between items-start">
+                      <div className="min-w-0">
                         <span className="text-xs font-bold text-slate-600 dark:text-[#bebeca]">{c.organizer}</span>
                         <h4 className="font-bold text-base text-slate-900 dark:text-white mt-1">{c.title}</h4>
                         <p className="text-xs text-slate-500 dark:text-[#bebeca]/70 font-mono mt-2">Batas: {c.deadline}</p>
                       </div>
-                      <div className="flex gap-1.5">
-                        <button type="button" onClick={() => { setCompForm(c); setShowCompModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
-                        <button type="button" onClick={() => runAction(async () => { if (confirm('Hapus kompetisi ini?')) await deleteCompetition(c.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
+                      <div className="cms-actions">
+                        <button aria-label={`Edit kompetisi ${c.title}`} type="button" onClick={() => { setCompForm(c); setShowCompModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
+                        <button aria-label={`Hapus kompetisi ${c.title}`} type="button" onClick={() => runAction(async () => { if (confirm('Hapus kompetisi ini?')) await deleteCompetition(c.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
                       </div>
                     </div>
                   ))}
@@ -1378,7 +1401,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">Kelola Blog &amp; Artikel Edukasi</h2>
                 <button
                   type="button"
-                  onClick={() => { setBlogForm({ title: '', excerpt: '', content: '', author: 'Admin HMIF', tags: ['Informatika'], is_published: true }); setShowBlogModal(true); }}
+                  onClick={() => { setBlogForm({ title: '', excerpt: '', content: '', author: 'Admin HMIF', tags: ['Informatika'], is_published: false }); setShowBlogModal(true); }}
                   className="px-4 py-2 bg-slate-900 text-white dark:bg-[#bebeca] dark:text-[#121215] text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer hover:opacity-90"
                 >
                   <Plus size={15}/> Tulis Artikel
@@ -1399,17 +1422,17 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               ) : (
                 <div className="space-y-4">
                   {paginatedBlogs.map((b) => (
-                    <div key={b.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex justify-between items-center">
-                      <div>
+                    <div key={b.id} className="liquid-glass p-5 rounded-2xl border border-slate-300 dark:border-[#3c3c44] flex gap-3 justify-between items-center">
+                      <div className="min-w-0">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${b.is_published ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-500'}`}>
                           {b.is_published ? 'Published' : 'Draft'}
                         </span>
                         <h4 className="font-bold text-base text-slate-900 dark:text-white mt-1">{b.title}</h4>
                         <p className="text-xs text-slate-500 dark:text-[#bebeca]/70">Penulis: {b.author}</p>
                       </div>
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => { setBlogForm(b); setShowBlogModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
-                        <button type="button" onClick={() => runAction(async () => { if (confirm('Hapus artikel ini?')) await deleteBlog(b.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
+                      <div className="cms-actions">
+                        <button aria-label={`Edit artikel ${b.title}`} type="button" onClick={() => { setBlogForm(b); setShowBlogModal(true); }} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#3c3c44] cursor-pointer"><Edit3 size={14}/></button>
+                        <button aria-label={`Hapus artikel ${b.title}`} type="button" onClick={() => runAction(async () => { if (confirm('Hapus artikel ini?')) await deleteBlog(b.id); })} className="p-2 border border-slate-300 dark:border-[#3c3c44] rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"><Trash2 size={14}/></button>
                       </div>
                     </div>
                   ))}
@@ -1427,7 +1450,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL FORM EDIT INFORMASI DIVISI (NAMA & DESKRIPSI)
          ======================================================== */}
       {showDivInfoModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-slate-300 dark:border-[#3c3c44] space-y-4 shadow-2xl">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">Edit Informasi Divisi</h3>
             <p className="text-xs text-slate-500 dark:text-[#bebeca]/70">Ubah nama resmi, singkatan (badge), dan deskripsi divisi ini.</p>
@@ -1486,6 +1509,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                 </button>
                 <button
                   type="submit"
+                  disabled={isSaving}
                   className="px-5 py-2 bg-slate-900 text-white dark:bg-[#bebeca] dark:text-[#121215] text-xs font-bold rounded-xl shadow-lg cursor-pointer hover:opacity-90"
                 >
                   Simpan Perubahan
@@ -1500,7 +1524,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL FORM TAMBAH / EDIT DOKUMENTASI KEGIATAN
          ======================================================== */}
       {showDocModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto space-y-4">
             <div>
               <h3 className="text-lg font-bold text-white">
@@ -1691,7 +1715,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
          ======================================================== */}
       {toastMsg && (
         <div
-          className={`fixed top-5 right-5 z-[200] px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs font-bold animate-fade-down ${
+          className={`fixed top-5 right-5 max-w-[calc(100vw-2.5rem)] z-[200] px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs font-bold animate-fade-down ${
             toastMsg.type === 'error'
               ? 'bg-red-600 text-white border-red-400'
               : 'bg-emerald-600 text-white border-emerald-400'
@@ -1708,7 +1732,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL ANGGOTA DENGAN UPLOAD FOTO LOKAL & URL
          ======================================================== */}
       {showMemberModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{isEditingLeader ? 'Edit Pimpinan Divisi' : memberIndex !== null ? 'Edit Data Anggota' : 'Tambah Anggota Baru'}</h3>
             <form onSubmit={(e) => runAction(async () => {
@@ -1762,12 +1786,12 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   <Upload size={14} /> Pilih Foto dari Perangkat
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, (base64) => setMemberForm({...memberForm, imageUrl: base64}))} />
                 </label>
-                <input type="text" placeholder="Atau paste link URL foto..." value={memberForm.imageUrl || ''} onChange={(e) => setMemberForm({...memberForm, imageUrl: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
+                <input type="text" placeholder="Atau paste link URL foto..." value={memberForm.imageUrl?.startsWith('data:') ? '' : memberForm.imageUrl || ''} onChange={(e) => setMemberForm({...memberForm, imageUrl: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
               </div>
 
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button type="button" onClick={() => setShowMemberModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button type="submit" className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan Data</button>
+                <button type="submit" disabled={isUploadingFile || isSaving} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan Data</button>
               </div>
             </form>
           </div>
@@ -1778,7 +1802,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL FORM PROGRAM KERJA
          ======================================================== */}
       {showProgramModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-xl w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{programIndex !== null ? 'Edit Proker' : 'Tambah Proker'}</h3>
             <form onSubmit={(e) => runAction(async () => {
@@ -1810,7 +1834,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button type="button" onClick={() => setShowProgramModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button type="submit" className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan Proker</button>
+                <button type="submit" disabled={isUploadingFile || isSaving} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan Proker</button>
               </div>
             </form>
           </div>
@@ -1821,7 +1845,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL FORM PENGUMUMAN
          ======================================================== */}
       {showAnnModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{annForm.id ? 'Edit Pengumuman' : 'Buat Pengumuman'}</h3>
             <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await saveAnnouncement(annForm); setShowAnnModal(false); })} className="space-y-4">
@@ -1835,7 +1859,8 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   <Upload size={14} /> Upload Poster dari Perangkat
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, (base64) => setAnnForm({...annForm, poster_url: base64}))} />
                 </label>
-                <input type="text" placeholder="Atau paste link URL poster..." value={annForm.poster_url || ''} onChange={(e) => setAnnForm({...annForm, poster_url: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
+                {annForm.poster_url && <img className="mb-3 h-28 w-full rounded-xl object-contain" alt="Pratinjau gambar" src={annForm.poster_url} />}
+                <input type="text" placeholder="Atau paste link URL poster..." value={annForm.poster_url?.startsWith('data:') ? '' : annForm.poster_url || ''} onChange={(e) => setAnnForm({...annForm, poster_url: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
               </div>
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Isi Pengumuman</label>
@@ -1843,11 +1868,11 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               </div>
               <div className="flex items-center gap-2">
                 <input type="checkbox" id="pub" checked={annForm.is_published} onChange={(e) => setAnnForm({...annForm, is_published: e.target.checked})} className="rounded cursor-pointer" />
-                <label htmlFor="pub" className="text-xs cursor-pointer text-white">Publikasikan langsung (Uncheck untuk simpan sebagai Draft)</label>
+                <label htmlFor="pub" className="text-xs cursor-pointer text-white">Publikasikan langsung (tanpa centang disimpan sebagai draf)</label>
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button type="button" onClick={() => setShowAnnModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button type="submit" className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
+                <button type="submit" disabled={isUploadingFile || isSaving} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
               </div>
             </form>
           </div>
@@ -1858,7 +1883,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL FORM KOMPETISI
          ======================================================== */}
       {showCompModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{compForm.id ? 'Edit Kompetisi' : 'Tambah Kompetisi'}</h3>
             <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await saveCompetition(compForm); setShowCompModal(false); })} className="space-y-4">
@@ -1884,11 +1909,12 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   <Upload size={14} /> Upload Poster dari Perangkat
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, (base64) => setCompForm({...compForm, poster_url: base64}))} />
                 </label>
-                <input type="text" placeholder="Atau paste link URL..." value={compForm.poster_url || ''} onChange={(e) => setCompForm({...compForm, poster_url: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
+                {compForm.poster_url && <img className="mb-3 h-28 w-full rounded-xl object-contain" alt="Pratinjau gambar" src={compForm.poster_url} />}
+                <input type="text" placeholder="Atau paste link URL..." value={compForm.poster_url?.startsWith('data:') ? '' : compForm.poster_url || ''} onChange={(e) => setCompForm({...compForm, poster_url: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button type="button" onClick={() => setShowCompModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button type="submit" className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
+                <button type="submit" disabled={isUploadingFile || isSaving} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
               </div>
             </form>
           </div>
@@ -1899,7 +1925,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL FORM BLOG
          ======================================================== */}
       {showBlogModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-xl w-full border border-[#3c3c44] max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-4">{blogForm.id ? 'Edit Artikel' : 'Tulis Artikel Baru'}</h3>
             <form onSubmit={(e) => runAction(async () => { e.preventDefault(); await saveBlog(blogForm); setShowBlogModal(false); })} className="space-y-4">
@@ -1925,7 +1951,8 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
                   <Upload size={14} /> Upload Cover dari Perangkat
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, (base64) => setBlogForm({...blogForm, cover_url: base64}))} />
                 </label>
-                <input type="text" placeholder="Atau paste link URL cover..." value={blogForm.cover_url || ''} onChange={(e) => setBlogForm({...blogForm, cover_url: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
+                {blogForm.cover_url && <img className="mb-3 h-28 w-full rounded-xl object-contain" alt="Pratinjau gambar" src={blogForm.cover_url} />}
+                <input type="text" placeholder="Atau paste link URL cover..." value={blogForm.cover_url?.startsWith('data:') ? '' : blogForm.cover_url || ''} onChange={(e) => setBlogForm({...blogForm, cover_url: e.target.value})} className="w-full border border-[#3c3c44] bg-[#19191d] p-2 rounded-xl text-xs text-white" />
               </div>
               <div className="flex items-center gap-2">
                 <input type="checkbox" id="pubB" checked={blogForm.is_published} onChange={(e) => setBlogForm({...blogForm, is_published: e.target.checked})} className="rounded cursor-pointer" />
@@ -1933,7 +1960,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
                 <button type="button" onClick={() => setShowBlogModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button type="submit" className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
+                <button type="submit" disabled={isUploadingFile || isSaving} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
               </div>
             </form>
           </div>
@@ -1944,7 +1971,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL GANTI AKUN ADMIN
          ======================================================== */}
       {showAccountModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-3xl p-6 sm:p-8 max-w-md w-full border border-[#3c3c44]">
             <h3 className="text-lg font-bold text-white mb-4">Ganti Akun Administrator</h3>
             <div className="space-y-4">
@@ -1954,11 +1981,11 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
               </div>
               <div>
                 <label className="block text-xs font-mono mb-1 text-white">Password Baru</label>
-                <input type="text" placeholder="Masukkan password baru..." value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="password-mask w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" />
+                <input type="password" autoComplete="new-password" placeholder="Kata sandi baru, minimal 12 karakter" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="password-mask w-full border border-[#3c3c44] bg-[#19191d] p-2.5 rounded-xl text-xs text-white" />
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t border-[#3c3c44]">
-                <button onClick={() => setShowAccountModal(false)} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
-                <button onClick={() => runAction(async () => { await changeCredentials(newUsername, newPassword); setNewPassword(''); alert('Akun berhasil diperbarui!'); setShowAccountModal(false); })} className="px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
+                <button onClick={() => { setNewPassword(''); setShowAccountModal(false); }} className="px-4 py-2 border border-[#3c3c44] rounded-xl text-xs text-white">Batal</button>
+                <button onClick={() => runAction(async () => { await changeCredentials(newUsername, newPassword); setNewPassword(''); alert('Akun berhasil diperbarui!'); setShowAccountModal(false); })} disabled={isSaving} className="cms-primary px-5 py-2 bg-[#bebeca] text-[#121215] text-xs font-bold rounded-xl shadow-lg">Simpan</button>
               </div>
             </div>
           </div>
@@ -1969,7 +1996,7 @@ const [newGalItem, setNewGalItem] = useState<{ image: string; text: string; desc
           MODAL KONFIRMASI HAPUS
          ======================================================== */}
       {deleteTarget && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="cms-modal fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="liquid-glass rounded-2xl p-6 max-w-sm w-full border border-red-500/40 text-center space-y-4 shadow-2xl">
             <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center mx-auto border border-red-500/30">
               <Trash2 size={22} />

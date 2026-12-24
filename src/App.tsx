@@ -71,10 +71,12 @@ export const App: React.FC = () => {
 // Komponen pembungkus agar bisa membaca settings & isDarkMode dari context
 const AppContent: React.FC = () => {
   const { settings, isDarkMode } = useData();
+  const isAdminPage = useLocation().pathname.startsWith('/admin');
 
   return (
     <div className="min-h-screen flex flex-col justify-between transition-colors duration-400 relative overflow-x-hidden">
       
+      {!isAdminPage && <>
       {/* 1. Ambient Liquid Blobs di Bagian Atas */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-[-10%] left-[20%] w-[550px] h-[550px] rounded-full bg-primary/25 blur-[140px] animate-liquid" />
@@ -106,7 +108,7 @@ const AppContent: React.FC = () => {
         <div className="absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-[var(--theme-bg)] via-[var(--theme-bg)]/80 to-transparent pointer-events-none" />
       </div>
 
-      {/* 3. Konten Halaman */}
+      </>}
       <div className="relative z-10 flex flex-col min-h-screen justify-between">
         <Routes>
           {/* Rute Admin */}
