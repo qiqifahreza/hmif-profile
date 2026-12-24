@@ -287,7 +287,7 @@ export const EventCalendarSection: React.FC = () => {
                   : `${upcomingPrograms.length} Agenda Terbaru (Upcoming)`}
               </h3>
             </div>
-            <span className="text-xs font-mono text-slate-500 dark:text-[#bebeca]/60">
+            <span className="text-xs font-mono text-slate-600 dark:text-[#bebeca]/85">
               {scheduledInMonthCount} Event di Bulan Ini
             </span>
           </div>

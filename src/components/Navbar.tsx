@@ -1,3 +1,4 @@
+import { preview } from '../lib/homeImages';
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, Sun, Moon } from 'lucide-react';
@@ -37,7 +38,7 @@ export const Navbar: React.FC = () => {
           <Link onClick={() => setIsOpen(false)} to="/" className="flex items-center space-x-3 group">
             <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/20 border flex items-center justify-center p-0.5 shadow-sm">
               {settings.logo_url ? (
-                <img src={settings.logo_url} alt="Logo" className="w-full h-full object-contain rounded-full" />
+                <img src={preview('logo', settings.logo_url)} width="36" height="36" alt="Logo" className="w-full h-full object-contain rounded-full" />
               ) : (
                 <div className="font-bold text-xs text-primary">IF</div>
               )}

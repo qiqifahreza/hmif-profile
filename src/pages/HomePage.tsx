@@ -11,7 +11,7 @@ import { EventCalendarSection } from '../components/EventCalendarSection';
 
 export const HomePage: React.FC = () => {
   // Ambil isDarkMode agar warna teks caption di CircularGallery otomatis menyesuaikan Dark/Light Mode
-  const { settings, announcements, divisions, isDarkMode } = useData();
+  const { settings, announcements, divisions, isDarkMode, isLoading } = useData();
 
   const latestAnnouncements = announcements.filter((a) => a.is_published).slice(0, 3);
   
@@ -72,7 +72,9 @@ export const HomePage: React.FC = () => {
 
           {/* Kolom Kanan: CircularGallery Landscape 16:9 Besar */}
           <div className="lg:col-span-7 w-full flex items-center justify-center">
-            {settings.hero_gallery?.length === 1 ? (
+            {isLoading && !settings.hero_gallery?.length ? (
+              <div aria-hidden="true" className="aspect-video w-full rounded-3xl bg-primary/10" />
+            ) : settings.hero_gallery?.length === 1 ? (
               <HeroPhoto item={settings.hero_gallery[0]} />
             ) : settings.hero_gallery && settings.hero_gallery.length > 0 ? (
               <div className="h-[340px] sm:h-[420px] lg:h-[480px] w-full relative overflow-hidden">

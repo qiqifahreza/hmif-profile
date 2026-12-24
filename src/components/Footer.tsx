@@ -28,9 +28,9 @@ export const Footer: React.FC = () => {
         
         {/* Identitas Organisasi */}
         <div>
-          <h4 className="text-slate-900 dark:text-white font-bold text-sm sm:text-base leading-snug">
+          <p className="text-slate-900 dark:text-white font-bold text-sm sm:text-base leading-snug">
             Himpunan Informatika UISI - Kabinet Samvaya
-          </h4>
+          </p>
           <p className="text-[11px] sm:text-xs text-slate-500 dark:text-[#bebeca]/80 mt-1">
             Universitas Internasional Semen Indonesia • PT Semen Indonesia Gresik
           </p>
@@ -51,7 +51,7 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Copyright */}
-      <div className="mt-5 pt-4 border-t border-slate-200 dark:border-white/5 text-center text-[10px] sm:text-xs text-slate-400 dark:text-[#bebeca]/50 font-mono">
+      <div className="mt-5 pt-4 border-t border-slate-200 dark:border-white/5 text-center text-[10px] sm:text-xs text-slate-600 dark:text-[#bebeca]/85 font-mono">
         &copy; {new Date().getFullYear()} HMIF UISI. All rights reserved.
       </div>
     </footer>

@@ -1,8 +1,8 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from '../server/http.js';
 import { siteOrigin, sitemapPaths } from '../server/site.js';
 import { backend } from '../server/backend.js';
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
+export default async function handler(_req: ApiRequest, res: ApiResponse) {
   try {
     const { db } = backend();
     const { data } = await db.from('divisions').select('slug,programs').order('order_index').throwOnError();

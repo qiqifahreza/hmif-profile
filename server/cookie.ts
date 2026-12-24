@@ -1,21 +1,21 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from './http.js';
 
 const name = 'hmif_session';
 
-export function readSession(req: VercelRequest) {
+export function readSession(req: ApiRequest) {
   const value = req.headers.cookie?.split(';').map(s => s.trim())
     .find(s => s.startsWith(name + '='))?.slice(name.length + 1);
   return value ? 'Bearer ' + value : undefined;
 }
 
-export function writeSession(res: VercelResponse, token = '') {
+export function writeSession(res: ApiResponse, token = '') {
   const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL ? '; Secure' : '';
   res.setHeader('Set-Cookie', name + '=' + token + '; Path=/api; HttpOnly; SameSite=Strict; Max-Age=' +
     (token ? 28800 : 0) + secure);
 }
 
 // Only accept JSON writes initiated by the same-origin app.
-export function appRequest(req: VercelRequest) {
+export function appRequest(req: ApiRequest) {
   return req.headers['x-hmif-client'] === 'web' &&
     (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin') &&
     req.headers['content-type']?.split(';')[0] === 'application/json';

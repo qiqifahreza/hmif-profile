@@ -1,7 +1,16 @@
 import { decodeUpload, storeImage } from '../server/media.js';
 import { appRequest, readSession } from '../server/cookie.js';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from '../server/http.js';
 import { backend } from '../server/backend.js';
+
+interface DataBody {
+  type?: unknown;
+  payload?: Record<string, unknown> & {
+    data?: Record<string, unknown>;
+    slug?: string;
+    id?: string | number;
+  };
+}
 
 const collections = new Map([
   ['announcement', 'announcements'],
@@ -9,7 +18,7 @@ const collections = new Map([
   ['blog', 'blogs'],
 ]);
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest<DataBody>, res: ApiResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Metode tidak didukung' });

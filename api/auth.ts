@@ -1,9 +1,9 @@
 import { appRequest, readSession, writeSession } from '../server/cookie.js';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from '../server/http.js';
 import { backend } from '../server/backend.js';
 import { hashPassword, issue, matches } from '../server/session.js';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest<Record<string, unknown>>, res: ApiResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Gunakan POST' });
   const { action, username, password, newUsername, newPassword } = req.body || {};
