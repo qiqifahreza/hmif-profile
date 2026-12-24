@@ -7,6 +7,8 @@
     "dev": "vite",
     "test": "node --test tests/*.test.ts",
     "build": "tsc -b && vite build && node scripts/optimize-home.mjs",
+    "build:cloudflare": "npm run build && tsc -p cloudflare && npm --prefix cloudflare run build",
+    "test:cloudflare": "npm --prefix cloudflare test",
     "preview": "vite preview",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix"

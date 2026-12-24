@@ -1,0 +1,13 @@
+{
+  "name": "hmif-pages-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node worker.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1"
+  }
+}

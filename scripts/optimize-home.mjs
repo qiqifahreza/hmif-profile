@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 
-const origin = 'https://hmif-profile.vercel.app';
+import { siteOrigin } from '../server/site.ts';
 const media = /^https:\/\/ludywbzvqjhurtwnjscw\.supabase\.co\/storage\/v1\/object\/public\/hmif-public-media\/images\/[a-f0-9]{64}\.(jpg|png)$/;
 async function get(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'error' });
@@ -22,9 +22,9 @@ async function optimize(name, url, width) {
   return `<meta name="hmif-${name}" content="${path}" data-source="${url}">`;
 }
 
-if (process.env.VERCEL || process.env.OPTIMIZE_HOME === '1') {
+if (process.env.VERCEL || (process.env.CF_PAGES && process.env.VITE_SITE_URL) || process.env.OPTIMIZE_HOME === '1') {
   try {
-    const { settings } = await (await get(origin + '/api/data')).json();
+    const { settings } = await (await get(siteOrigin() + '/api/data')).json();
     const gallery = settings.hero_gallery;
     const tags = await Promise.all([
       optimize('logo', settings.logo_url, 96),

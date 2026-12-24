@@ -1,4 +1,11 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "codex/cloudflare-migration": false,
+      "codex/frontend": false,
+      "codex/backend": false
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

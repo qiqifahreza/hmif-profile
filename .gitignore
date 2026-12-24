@@ -37,3 +37,8 @@ dist-ssr
 *.key
 *backup*.json
 *backup*.sql
+
+# Cloudflare local bindings and output
+.dev.vars*
+.wrangler/
+cloudflare/output/

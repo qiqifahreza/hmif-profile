@@ -15,3 +15,8 @@ docs
 .aws
 .agents
 .codex
+
+.dev.vars*
+**/.dev.vars*
+.wrangler
+cloudflare
